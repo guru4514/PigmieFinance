@@ -76,6 +76,10 @@ The incident procedure is [OPERATIONS_INCIDENT_RUNBOOK.md](OPERATIONS_INCIDENT_R
 
 ### Acceptance status
 
+Latest writer batch verification: **665 backend tests / 54 suites**, API build, strict backup-writer type check, focused lint and working/index secret scans passed. No fresh browser/device or remote-upload evidence is inferred from this batch.
+
+Writer continuation: review identified unbounded failure cleanup and an unsafe inference from SDK abort acknowledgement to upload quiescence. The writer now bounds cancellation, preserves ambiguous encrypted candidates as requires-review, closes the client and avoids deletion racing an unsettled upload. New timestamp-plus-run-UUID keys prevent overlapping writers choosing the same key; original keys remain admitted. Four cancellation regressions cover acknowledged, rejected, hung and late-rejected abort, alongside eight existing retrieval/admission cases. These are controlled tests with no off-site write or deletion; actual remote configuration/access and acceptance remain required. Provider access was rechecked and both GitHub/Cloudflare remain signed out.
+
 Final local verification for this increment: **661 backend tests / 53 suites**, **22 monitor/staging script tests**, **8 secret-scanner tests**, API build, strict off-site-reader type check, focused ESLint and script formatting passed. The normal isolated staging web type-check/build also passed with existing bundle/dynamic-import warnings. The latest monitor check retained only OFFSITE_BACKUP_UNVERIFIED. The receipt path additionally rejects another project's artifact or a database-only archive without authenticated project binding. A retained version-1 development archive restored all 52 original tables/catalog exactly; no new financial-controls claim was fabricated for that old proof. Public/hosted publication and external acceptance remain open.
 
 | Requirement | Current result | Remaining gate |

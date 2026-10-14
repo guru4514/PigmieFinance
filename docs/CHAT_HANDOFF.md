@@ -2,6 +2,8 @@
 
 ## Latest active objective — 15 October 2026
 
+Writer follow-up after aac889e: new encrypted archive keys include a random run UUID, with old key compatibility retained. Backup failures use bounded SDK cancellation, close the client, retain fixed requires-review remote uncertainty and never automatically delete a potentially still-completing upload. Installed SDK abort only signals cancellation. Four new cancellation and eight existing retrieval cases passed without any remote operation; see the latest checkpoint. GitHub/Cloudflare browser access was rechecked and remains signed out.
+
 The persistent user goal is “Okay Finish backlog 17 completely.” Continue on the existing branch, preserving all completed work and encrypted artifacts. The user does not know the infrastructure inventory; do not repeatedly ask them for names/secrets. Read [BACKLOG_17_OPERATIONS_RECOVERY.md](BACKLOG_17_OPERATIONS_RECOVERY.md) and [OPERATIONS_INCIDENT_RUNBOOK.md](OPERATIONS_INCIDENT_RUNBOOK.md). They record requirement-level evidence and remaining external gates. Backlog 17 is not complete and the goal stays active.
 
 Migration 0010 is applied in development/staging with unchanged financial/audit hashes. Owned staging API runs the new health/job implementation. Actual staging aggregate-only monitor credentials exist only in restricted ignored `.env.operations`; development monitor remains NOLOGIN. Independent CLI `node pigmie-api/scripts/monitor-operations.mjs` records incidents under `.recovery/operations-monitor`; current only condition is OFFSITE_BACKUP_UNVERIFIED. Do not erase incident state or remove a stale lock automatically. No external schedule or notification destination is configured.

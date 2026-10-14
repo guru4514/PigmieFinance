@@ -22,11 +22,17 @@ describe('off-site recovery admission', () => {
     expect(() =>
       assertBackupObjectKey('backups/backup-2026-10-11T00-00-00-000Z.pgbk'),
     ).not.toThrow();
+    expect(() =>
+      assertBackupObjectKey(
+        'backups/backup-2026-10-11T00-00-00-000Z-11111111-1111-4111-8111-111111111111.pgbk',
+      ),
+    ).not.toThrow();
     for (const value of [
       '../.env',
       'backups/../../.env',
       'https://example.test/archive',
       'backups/file.pgbk',
+      'backups/backup-2026-10-11T00-00-00-000Z-not-a-run-id.pgbk',
     ])
       expect(() => assertBackupObjectKey(value)).toThrow();
   });

@@ -1,11 +1,13 @@
 import { spawn } from 'child_process';
 import { Upload } from '@aws-sdk/lib-storage';
-import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client } from '@aws-sdk/client-s3';
 import { PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
 import { resolve } from 'path';
 import { backupProcessEnvironment } from '../src/common/utils/backup-process.util';
 import { encryptedBackupStream } from '../src/common/utils/backup-format.util';
+import { cancelFailedBackup } from '../src/common/utils/backup-cleanup.util';
+import { randomUUID } from 'node:crypto';
 
 // Ensure required environment variables are set
 const requiredEnvVars = [
@@ -51,7 +53,7 @@ const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY!;
 const bucketName = process.env.R2_BUCKET_NAME!;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-const filename = `backups/backup-${timestamp}.pgbk`;
+const filename = `backups/backup-${timestamp}-${randomUUID()}.pgbk`;
 
 const s3Client = new S3Client({
   region: 'auto',
@@ -132,15 +134,12 @@ async function runBackup() {
   } catch {
     pgDumpProcess.kill();
     uploadStream.destroy();
-    await upload.abort().catch(() => undefined);
-    await s3Client
-      .send(new DeleteObjectCommand({ Bucket: bucketName, Key: filename }))
-      .catch(() => {
-        console.error('Failed backup object cleanup could not be confirmed.');
-      });
+    const cleanup = await cancelFailedBackup(() => upload.abort());
+    console.error(JSON.stringify({ failedBackupCleanup: cleanup }));
     throw new Error('Backup failed; provider diagnostics suppressed');
   } finally {
     clearTimeout(timeout);
+    s3Client.destroy();
   }
 }
 
