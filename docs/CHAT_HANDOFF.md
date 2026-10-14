@@ -4,7 +4,9 @@ Updated 14 October 2026. Workspace: `D:\AntiGravity\Projects\PigmieFinance`. Con
 
 ## Objective and working agreement
 
-Implement `PIGMIE_FINANCE_IMPROVEMENT_PLAN.md` carefully, preserving data/history and verifying actual behavior. User prefers quality over speed, authorized independent parallel agents and synthetic staging work, and does not want repeated approval questions for already authorized actions. Existing application data is synthetic; that is not permission to fabricate historical evidence or weaken controls. Use separate file ownership and serialize dependent builds/integration runs sharing `dist`.
+Implement `PIGMIE_FINANCE_IMPROVEMENT_PLAN.md` carefully, preserving data/history and verifying actual behavior. User prefers quality over speed, authorized synthetic staging work, and does not want repeated approval questions for already authorized actions. Existing application data is synthetic; that is not permission to fabricate historical evidence or weaken controls. Serialize dependent builds/integration runs sharing `dist`.
+
+The user explicitly withdrew the earlier orchestrator/parallel-subagent instruction. Do not carry that preference or authorization into the new chat. Follow the normal default workflow and the new chat's applicable instructions.
 
 Secrets must stay in ignored environment files or approved stores. Never print raw environment values, credentials, URLs with passwords, JWTs, provider/driver errors or PII. Never create credential-bearing temporary scripts/plaintext dumps. Never blind-stage files, weaken ignore protections or rewrite public history casually. Exact local commits are authorized; new public publication/force pushes are not part of this continuation.
 
@@ -35,4 +37,4 @@ Three retained platform fixture journals are marked cleaned; two retain successf
 
 ## Suggested message in the new chat
 
-Read docs/CHAT_HANDOFF.md and the latest release checkpoint. Verify the current branch/commit and working tree, continue the remaining improvement-plan work from the recorded evidence, preserve secrets and original data/history, and use parallel agents only where responsibilities are independent. Do not repeat completed migrations or claim production readiness without the external acceptance evidence.
+Read docs/CHAT_HANDOFF.md and the latest release checkpoint. Use your default workflow; the previous orchestrator instruction is withdrawn. Verify the current branch/commit and working tree, continue the remaining improvement-plan work from the recorded evidence, and preserve secrets and original data/history. Do not repeat completed migrations or claim production readiness without the external acceptance evidence.
