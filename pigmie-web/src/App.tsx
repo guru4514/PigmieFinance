@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { OfflineWorkspacePage } from '@/features/collections/pages/offline-workspace-page';
 import { processSyncQueue, getPendingCount, getCollectionOwner } from '@/shared/lib/offline-queue';
 import { useAuth } from '@/shared/hooks/use-auth';
@@ -45,6 +45,7 @@ import { clearPreviousAccountQueries } from '@/shared/lib/session-cache';
 import { LoadingScreen } from '@/shared/components/ui/loading-spinner';
 
 export function App() {
+  const { pathname } = useLocation();
   const { session, user, isMfaVerified } = useAuth();
   const queryClient = useQueryClient();
   const authUserId = session?.user.id ?? null;
@@ -85,7 +86,9 @@ export function App() {
     };
   }, [owner, queryClient, isMfaVerified]);
 
-  if (cacheOwner !== authUserId) return <LoadingScreen />;
+  // Keep the local onboarding form mounted while authentication changes. Private
+  // queries are still cleared; organization submission separately binds its account.
+  if (cacheOwner !== authUserId && pathname !== '/signup') return <LoadingScreen />;
   return (
     <>
     <Routes>

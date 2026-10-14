@@ -2,6 +2,10 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Sign-in follow-up
+
+Staging Google capability is disabled and email confirmation is required. UI now reflects those settings and waits for a signed-in session before organization setup; 401 recovery preserves the local form. Account cache clearing and protected workspace gates remain intact. Web **117 tests / 13 files**, isolated synthetic browser confirmation/expiry checks, lint and staging build passed. See [sign-in evidence](SIGNIN_CONTINUATION_VERIFICATION.md). Manual feedback can arrive later; it does not block development. Native and physical field-use gates remain as below.
+
 ## Bounded offline assigned collections — latest continuation
 
 Backlog 14 now has explicit online agent preparation, minimal account/org/staff-bound assigned data, installed-shell/storage readiness, limited offline cash capture, durable original outbox recording and visible retained conflicts. Access ends at session expiry, eight hours or Indian midnight, whichever is first. Known authorization denial or write failure disables preparation without deleting saved payments. Every server synchronization still enforces MFA, revocation, current assignment and exact original replay; local readiness is never a server credential. Native remains deferred.

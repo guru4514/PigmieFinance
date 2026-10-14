@@ -7,9 +7,11 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { GoogleIcon } from '@/shared/components/icons/google-icon';
 import { useTranslation } from 'react-i18next';
+import { useGoogleSignIn } from '@/shared/hooks/use-google-sign-in';
 
 export function LoginPage() {
   const { t } = useTranslation();
+  const googleEnabled = useGoogleSignIn();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -55,6 +57,7 @@ export function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!googleEnabled) return;
     setLoading(true);
     setError('');
     
@@ -142,7 +145,7 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <div className="flex items-center my-4 gap-3">
+          {googleEnabled && <><div className="flex items-center my-4 gap-3">
             <div className="flex-1 border-t border-border" />
             <span className="text-xs uppercase text-muted-foreground">or</span>
             <div className="flex-1 border-t border-border" />
@@ -157,6 +160,7 @@ export function LoginPage() {
             <GoogleIcon className="w-5 h-5 shrink-0" />
             Sign in with Google
           </Button>
+          </>}
         </CardContent>
         <CardFooter className="flex justify-center border-t border-border pt-6 text-sm text-muted-foreground">
           Don't have an account? 
