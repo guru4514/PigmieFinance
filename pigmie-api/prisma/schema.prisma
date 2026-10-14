@@ -549,3 +549,18 @@ model ApprovalRequest {
 
   @@map("approval_requests")
 }
+
+// Operational metadata only. RLS denies direct runtime/browser access;
+// narrow runtime_job_* functions are the sole runtime boundary.
+model OperationJobRun {
+  id             String    @id @db.Uuid
+  jobName        String    @map("job_name")
+  status         String
+  startedAt      DateTime  @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz
+  finishedAt     DateTime? @map("finished_at") @db.Timestamptz
+  processedCount Int       @default(0) @map("processed_count")
+  failedCount    Int       @default(0) @map("failed_count")
+
+  @@index([jobName, startedAt(sort: Desc)], map: "idx_operation_job_name_started")
+  @@map("operation_job_runs")
+}

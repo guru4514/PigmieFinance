@@ -1,5 +1,15 @@
 # Release checkpoint — 2026-10-14
 
+## Latest backlog 17 continuation — 15 October 2026
+
+Backlog 17 remains open. See [acceptance register](BACKLOG_17_OPERATIONS_RECOVERY.md) and [incident runbook](OPERATIONS_INCIDENT_RUNBOOK.md). Migration 0010 is applied in development/staging with exact financial/audit row hashes unchanged. Bounded sanitized readiness/liveness, durable scheduled-job starts/outcomes and a separately credentialed aggregate-only local monitor are implemented. Actual owned staging API outage/recovery and restricted-runtime no-op/report-only job evidence passed; the separate financial concurrency/lifecycle fixture suite also passed with exact cleanup. Current monitor reports only missing verified off-site backup evidence and sends no notifications.
+
+Fresh version-2 staging/development encrypted restores match all 52/53 tables, schema and exact currency/status financial controls. Staging also restored a private synthetic PNG byte for byte and verified exact source-object removal. Snapshot observation uses the database clock, separately from upload/retrieval. Local in-memory blob destination, adjacent keys and skipped hosted ACLs do not establish hosted recovery or independent escrow. The wrapper parser/cleanup error exposed by added restore diagnostics was fixed; both the interrupted fixture and repeated successful fixture were cleaned. Eight monitor filesystem/backup evidence tests and thirteen staging isolation tests passed; backend/web build and final regression details are recorded below when completed.
+
+Actual dashboard inventory found development/staging projects only and a Free Plan without hosted project backups. The remote backup workflow is manually disabled with failed historical runs; GitHub/Cloudflare browser sessions are signed out and no local off-site credentials, matching independent keys or hosted recovery destination exist. No remote enablement, new paid resource, public push, email or real financial replay occurred. Next: gain authorized access to inspect/repair the existing remote backup setup, configure independent recovery/alert facilities, and prove the remaining acceptance rows. Do not mark backlog 17 complete from local tests. Native remains deferred; no new physical-device evidence is claimed.
+
+Final local checks: **661 backend tests / 53 suites**, **22 monitor/staging script tests**, **8 secret-scanner tests**, API build, strict off-site reader type check, focused backend lint/script formatting and isolated staging web type-check/build passed (existing bundle/dynamic-import warnings). The new HTTP tests exercise controlled readiness failure/sanitization and recovery on the same process; they are not a real hosted database/provider outage. The prior version-1 development archive also restored its 52 tables/catalog exactly. Monitor receipts require authenticated matching project metadata; another project or unbound database-only archive cannot clear the warning. Source/index scans and exact local commit follow.
+
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
 

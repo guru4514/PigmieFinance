@@ -73,6 +73,8 @@ function job(runtime, tenant) {
       },
     }),
     checkedTenant,
+    // Fixture-only processing is not evidence of a successful organization-wide cron.
+    { run: (_name, work) => work() },
   );
 }
 const jobA = job(runtimeA, tenantA);

@@ -1,3 +1,4 @@
+import { OperationJobService } from '../operations/operation-job.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -15,7 +16,12 @@ export interface UnfinishedProvisioning {
 @Injectable()
 export class ProvisioningReconciliationService {
   private readonly logger = new Logger(ProvisioningReconciliationService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operations: OperationJobService = new OperationJobService(
+      prisma,
+    ),
+  ) {}
 
   async inspect(): Promise<UnfinishedProvisioning[]> {
     return this.eligible(this.prisma);
@@ -84,19 +90,22 @@ export class ProvisioningReconciliationService {
   @Cron('0 */15 * * * *', { waitForCompletion: true })
   async checkUnfinishedProvisioning() {
     try {
-      if (process.env.PROVISIONING_AUTO_CLEANUP === 'true') {
-        const summary = await this.reconcile();
-        if (summary.inspected)
+      await this.operations.run('provisioning_reconciliation', async () => {
+        if (process.env.PROVISIONING_AUTO_CLEANUP === 'true') {
+          const summary = await this.reconcile();
+          if (summary.inspected)
+            this.logger.warn(
+              `Provisioning recovery: ${summary.deleted} deleted, ${summary.skipped} skipped, ${summary.failed} failed`,
+            );
+          return { processed: summary.inspected, failed: summary.failed };
+        }
+        const attempts = await this.inspect();
+        if (attempts.length)
           this.logger.warn(
-            `Provisioning recovery: ${summary.deleted} deleted, ${summary.skipped} skipped, ${summary.failed} failed`,
+            `Unfinished staff provisioning requires review: ${attempts.length} candidate(s), report capped at 100`,
           );
-        return;
-      }
-      const attempts = await this.inspect();
-      if (attempts.length)
-        this.logger.warn(
-          `Unfinished staff provisioning requires review: ${attempts.length} candidate(s), report capped at 100`,
-        );
+        return { processed: attempts.length, failed: 0 };
+      });
     } catch {
       this.logger.error('Unable to inspect unfinished staff provisioning');
     }

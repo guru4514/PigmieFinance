@@ -15,6 +15,7 @@ describe('Provisioning reconciliation warnings', () => {
       .fn<Promise<unknown[]>, [Prisma.Sql]>()
       .mockResolvedValue([]);
     const service = new ProvisioningReconciliationService({
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: query,
     } as unknown as PrismaService);
     await expect(service.inspect()).resolves.toEqual([]);
@@ -25,6 +26,7 @@ describe('Provisioning reconciliation warnings', () => {
   });
   it('logs counts without exposing candidate metadata', async () => {
     const service = new ProvisioningReconciliationService({
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest
         .fn()
         .mockResolvedValue([
@@ -47,6 +49,7 @@ describe('Provisioning reconciliation warnings', () => {
   });
   it('does not fabricate success or expose raw database errors', async () => {
     const service = new ProvisioningReconciliationService({
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest
         .fn()
         .mockRejectedValue(new Error('Synthetic private diagnostic')),

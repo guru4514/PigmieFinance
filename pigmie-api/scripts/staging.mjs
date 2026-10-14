@@ -228,7 +228,7 @@ export function stagingProcessEnvironment(
       NODE_ENV: 'production',
     };
   }
-  if (!['status', 'diff'].includes(command))
+  if (!['status', 'diff', 'deploy'].includes(command))
     throw new Error('Unsupported staging process.');
   return {
     ...safeSystem,
@@ -244,11 +244,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const command = process.argv[2] ?? 'check';
     if (
-      !['check', 'start', 'status', 'web', 'web-build', 'diff'].includes(
-        command,
-      )
+      ![
+        'check',
+        'start',
+        'status',
+        'web',
+        'web-build',
+        'diff',
+        'deploy',
+      ].includes(command)
     )
-      throw new Error('Use check, start, status, web, web-build or diff.');
+      throw new Error(
+        'Use check, start, status, web, web-build, diff or deploy.',
+      );
     const config = parse(readFileSync(configPath));
     let runtime = {};
     try {
@@ -308,32 +316,34 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           ? 'dist/main.js'
           : 'node_modules/prisma/build/index.js';
       const args =
-        command === 'status'
-          ? ['migrate', 'status']
-          : command === 'diff'
-            ? [
-                'migrate',
-                'diff',
-                '--from-config-datasource',
-                '--to-schema',
-                'prisma/schema.prisma',
-                '--script',
-                '--output',
-                '../docs/STAGING_SCHEMA_DIFF.sql',
-              ]
-            : command === 'web-build'
-              ? ['build', '--mode', 'staging']
-              : command === 'web'
-                ? [
-                    '--mode',
-                    'staging',
-                    '--port',
-                    '5174',
-                    '--strictPort',
-                    '--host',
-                    '127.0.0.1',
-                  ]
-                : [];
+        command === 'deploy'
+          ? ['migrate', 'deploy']
+          : command === 'status'
+            ? ['migrate', 'status']
+            : command === 'diff'
+              ? [
+                  'migrate',
+                  'diff',
+                  '--from-config-datasource',
+                  '--to-schema',
+                  'prisma/schema.prisma',
+                  '--script',
+                  '--output',
+                  '../docs/STAGING_SCHEMA_DIFF.sql',
+                ]
+              : command === 'web-build'
+                ? ['build', '--mode', 'staging']
+                : command === 'web'
+                  ? [
+                      '--mode',
+                      'staging',
+                      '--port',
+                      '5174',
+                      '--strictPort',
+                      '--host',
+                      '127.0.0.1',
+                    ]
+                  : [];
       const launchOptions = {
         cwd: ['web', 'web-build'].includes(command)
           ? fileURLToPath(new URL('../../pigmie-web/', import.meta.url))

@@ -91,9 +91,12 @@ async function execute(file, args = []) {
     });
     child.once('close', (code) => {
       clearTimeout(timer);
-      code === 0
-        ? done(JSON.parse(output))
-        : fail(new Error('Recovery child failed'));
+      if (code !== 0) return fail(new Error('Recovery child failed'));
+      try {
+        done(JSON.parse(output));
+      } catch {
+        fail(new Error('Recovery child returned invalid evidence'));
+      }
     });
   });
 }

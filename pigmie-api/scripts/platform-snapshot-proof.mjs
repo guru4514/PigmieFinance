@@ -1,6 +1,39 @@
 import { createHash } from 'node:crypto';
 const quote = (value) => '"' + value.replaceAll('"', '""') + '"';
-export async function platformSnapshotProof(client) {
+// Keep the original proof shape for retained archives. Version 2 adds exact
+// decimal controls; never convert PostgreSQL numeric values to JS numbers.
+export async function financialControlTotals(client) {
+  const queries = {
+    loans: `SELECT o.currency, l.status::text AS status, count(*)::text AS count,
+      sum(l.principal_amount)::text AS principal, sum(l.outstanding_balance)::text AS outstanding
+      FROM public.loans l JOIN public.organizations o ON o.id=l.organization_id
+      GROUP BY o.currency,l.status ORDER BY o.currency,l.status`,
+    schedules: `SELECT o.currency, s.status::text AS status, count(*)::text AS count,
+      sum(s.due_amount)::text AS due, sum(s.paid_amount)::text AS paid,
+      sum(s.principal_component)::text AS principal, sum(s.interest_component)::text AS interest,
+      count(*) FILTER (WHERE s.paid_principal IS NULL OR s.paid_interest IS NULL OR s.paid_fees IS NULL)::text AS incomplete_allocation_count,
+      coalesce(sum(s.paid_principal),0)::text AS paid_principal,
+      coalesce(sum(s.paid_interest),0)::text AS paid_interest,
+      coalesce(sum(s.paid_fees),0)::text AS paid_fees
+      FROM public.loan_schedule s JOIN public.loans l ON l.id=s.loan_id
+      JOIN public.organizations o ON o.id=l.organization_id
+      GROUP BY o.currency,s.status ORDER BY o.currency,s.status`,
+    collections: `SELECT o.currency, c.status::text AS status, c.collection_method::text AS method,
+      count(*)::text AS count, sum(c.amount)::text AS amount
+      FROM public.collections c JOIN public.organizations o ON o.id=c.organization_id
+      GROUP BY o.currency,c.status,c.collection_method ORDER BY o.currency,c.status,c.collection_method`,
+    cashDeposits: `SELECT o.currency, c.status::text AS status, count(*)::text AS count,
+      sum(c.amount)::text AS amount FROM public.cash_deposits c
+      JOIN public.organizations o ON o.id=c.organization_id
+      GROUP BY o.currency,c.status ORDER BY o.currency,c.status`,
+  };
+  const totals = {};
+  for (const [name, query] of Object.entries(queries))
+    totals[name] = (await client.query(query)).rows;
+  return totals;
+}
+export async function platformSnapshotProof(client, version = 1) {
+  if (![1, 2].includes(version)) throw new Error('Unsupported snapshot proof');
   const tables = (
     await client.query(
       'SELECT schemaname,tablename FROM pg_tables WHERE schemaname=ANY($1) ORDER BY schemaname,tablename',
@@ -28,7 +61,7 @@ export async function platformSnapshotProof(client) {
   const catalog = [];
   for (const query of catalogQueries)
     catalog.push((await client.query(query, [schemas])).rows);
-  return {
+  const proof = {
     tableCount: tables.length,
     dataDigest: createHash('sha256')
       .update(JSON.stringify(evidence))
@@ -37,4 +70,11 @@ export async function platformSnapshotProof(client) {
       .update(JSON.stringify(catalog))
       .digest('hex'),
   };
+  return version === 1
+    ? proof
+    : {
+        ...proof,
+        version: 2,
+        financialControls: await financialControlTotals(client),
+      };
 }

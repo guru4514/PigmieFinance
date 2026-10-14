@@ -1,3 +1,4 @@
+import { OperationJobService } from '../operations/operation-job.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -11,10 +12,27 @@ export class ScheduledTasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantPrisma: TenantPrismaService,
+    private readonly operations: OperationJobService = new OperationJobService(
+      prisma,
+    ),
   ) {}
 
   @Cron('0 1 * * *', { timeZone: 'Asia/Kolkata', waitForCompletion: true })
   async markOverdueInstallments(now = new Date()) {
+    try {
+      await this.operations.run('overdue_installments', () =>
+        this.processOverdue(now),
+      );
+    } catch {
+      this.logger.error(
+        'Overdue processing or its operational evidence failed',
+      );
+    }
+  }
+
+  private async processOverdue(now: Date) {
+    let processed = 0;
+    let failed = 0;
     const today = businessDate(now);
     const threshold = new Date(today.getTime() - 90 * 86400000);
     const organizations = await this.prisma.$queryRaw<
@@ -146,18 +164,18 @@ export class ScheduledTasksService {
               },
               { timeout: 60000 },
             );
+            processed++;
           } catch {
-            this.logger.error(
-              `Overdue processing failed for loan ${candidate.id}`,
-            );
+            failed++;
+            this.logger.error('Overdue processing failed for a loan');
           }
         }
       } catch {
-        this.logger.error(
-          `Overdue processing failed for organization ${organization.id}`,
-        );
+        failed++;
+        this.logger.error('Overdue processing failed for an organization');
       }
     }
+    return { processed, failed };
   }
 
   // Retained for callers, but no scheduled deletion: these records include fee idempotency evidence.

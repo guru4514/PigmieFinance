@@ -269,3 +269,21 @@ test('staging browser build inherits only public settings and excludes ambient t
   ])
     assert.equal(key in env, false);
 });
+
+test('staging deploy remains a maintenance process without runtime or provider secrets', () => {
+  const valid = validateStaging({
+    ...config(),
+    RUNTIME_DATABASE_URL: restricted,
+  });
+  const env = stagingProcessEnvironment(valid, 'deploy', {
+    SUPABASE_SERVICE_ROLE_KEY: 'dummy',
+    RUNTIME_DATABASE_URL: 'dummy',
+  });
+  assert.equal(env.DIRECT_URL, valid.DIRECT_URL);
+  for (const key of [
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'RUNTIME_DATABASE_URL',
+    'PII_ENCRYPTION_KEY',
+  ])
+    assert.equal(key in env, false);
+});

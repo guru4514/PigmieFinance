@@ -145,6 +145,13 @@ async function verify() {
           version: 1,
           verifiedAt: new Date().toISOString(),
           source: 'offsite',
+          authenticatedProjectRef:
+            archive.archiveKind === 'platform'
+              ? decodePlatformBundle(archive.plaintext).projectRef
+              : null,
+          // Object freshness is separate from the database snapshot/replay point.
+          objectLastModified: object.LastModified?.toISOString() ?? null,
+          recoveryPointVerified: false,
           encryptedBytes: archive.encrypted.length,
           sha256: archive.sha256,
           archiveAuthenticated: true,

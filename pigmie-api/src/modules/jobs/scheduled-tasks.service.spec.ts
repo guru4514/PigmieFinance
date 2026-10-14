@@ -128,6 +128,7 @@ function harness() {
     },
   );
   const prisma = {
+    $executeRaw: jest.fn().mockResolvedValue(1),
     $queryRaw: jest.fn().mockResolvedValue([{ id: 'org' }]),
     organization: { findMany: jest.fn().mockResolvedValue([{ id: 'org' }]) },
     loan: { findMany: jest.fn().mockResolvedValue([{ id: 'loan' }]) },

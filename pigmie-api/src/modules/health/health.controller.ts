@@ -5,17 +5,18 @@ import { HealthService } from './health.service';
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
+  @Get('live')
+  getLiveness() {
+    return { status: 'ok' as const };
+  }
+
   @Get()
   async getHealth() {
     try {
       return await this.healthService.checkHealth();
-    } catch (error: any) {
-      throw new ServiceUnavailableException({
-        status: 'error',
-        message: 'Database connection failed',
-        details: error.message
-      });
+    } catch {
+      // Never include driver/provider diagnostics, even without the global filter.
+      throw new ServiceUnavailableException({ status: 'unavailable' });
     }
   }
 }
-

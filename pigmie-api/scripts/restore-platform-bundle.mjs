@@ -15,6 +15,7 @@ import net from 'node:net';
 import pg from 'pg';
 import { parse } from 'dotenv';
 import assert from 'node:assert/strict';
+import { rehearseOperationsMigration } from './rehearse-operations-migration.mjs';
 import { platformSnapshotProof } from './platform-snapshot-proof.mjs';
 const require = createRequire(import.meta.url);
 require('ts-node/register');
@@ -65,7 +66,12 @@ async function command(path, args, env = osEnv, input) {
 }
 try {
   const [name, ...extra] = process.argv.slice(2);
-  assert.ok(!extra.length && /^platform-[a-f0-9-]{36}$/.test(name ?? ''));
+  assert.ok(
+    (!extra.length ||
+      (extra.length === 1 && extra[0] === '--rehearse-operations')) &&
+      /^platform-[a-f0-9-]{36}$/.test(name ?? ''),
+  );
+  const operationsRehearsal = extra[0] === '--rehearse-operations';
   assert.ok(root.startsWith(workspace + sep));
   const artifact = realpathSync(resolve(root, name));
   assert.ok(artifact.startsWith(root + sep));
@@ -171,6 +177,7 @@ try {
     'authenticated',
     'service_role',
     'pigmie_app',
+    'pigmie_runtime',
     'supabase_admin',
     'supabase_auth_admin',
     'supabase_storage_admin',
@@ -217,8 +224,25 @@ try {
     },
   });
   checkpoint = 'snapshot comparison';
-  const restored = await platformSnapshotProof(client);
+  const restored = await platformSnapshotProof(
+    client,
+    verification.platformSnapshot.version ?? 1,
+  );
+  console.error(
+    JSON.stringify({
+      snapshotComparison: {
+        tableCountMatches:
+          restored.tableCount === verification.platformSnapshot.tableCount,
+        rowsMatch:
+          restored.dataDigest === verification.platformSnapshot.dataDigest,
+        catalogMatches:
+          restored.catalogDigest ===
+          verification.platformSnapshot.catalogDigest,
+      },
+    }),
+  );
   assert.deepEqual(restored, verification.platformSnapshot);
+  checkpoint = 'private bucket settings comparison';
   const bucketRows = (
     await client.query(
       'SELECT id,public,file_size_limit,allowed_mime_types FROM storage.buckets ORDER BY id',
@@ -234,6 +258,7 @@ try {
     })),
     verified.bucketSettings,
   );
+  checkpoint = 'restored object references';
   const restoredObjectRows = (
     await client.query(
       'SELECT bucket_id,name FROM storage.objects ORDER BY bucket_id,name',
@@ -255,11 +280,18 @@ try {
     total += bytes.length;
     bytes.fill(0);
   }
+  checkpoint = 'operations migration rehearsal';
+  const operationEvidence = operationsRehearsal
+    ? await rehearseOperationsMigration(client)
+    : {};
   const result = {
+    ...operationEvidence,
     databaseRestoreVerified: true,
     restoredTableCount: restored.tableCount,
     allSnapshotRowsMatched: true,
     snapshotCatalogMatched: true,
+    financialControlsMatched: restored.version === 2,
+    databaseRecoveryPoint: verification.databaseRecoveryPoint ?? null,
     objectDestination: 'isolated-memory-adapter',
     objectCount: objects.size,
     objectBytes: total,
@@ -270,7 +302,12 @@ try {
     independentEscrowVerified: false,
   };
   writeFileSync(
-    join(artifact, 'restore-verification.json'),
+    join(
+      artifact,
+      operationsRehearsal
+        ? 'operations-migration-rehearsal.json'
+        : 'restore-verification.json',
+    ),
     JSON.stringify(result),
     { mode: 0o600, flag: 'wx' },
   );

@@ -185,9 +185,13 @@ try {
   checkpoint = 'database snapshot';
   await source.connect();
   await source.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  const capturedAt = new Date().toISOString();
-  const snapshot = (await source.query('SELECT pg_export_snapshot() AS value'))
-    .rows[0].value;
+  const recoveryPoint = (
+    await source.query(
+      'SELECT pg_export_snapshot() AS value, statement_timestamp() AS observed_at, pg_current_snapshot()::text AS visibility',
+    )
+  ).rows[0];
+  const capturedAt = recoveryPoint.observed_at.toISOString();
+  const snapshot = recoveryPoint.value;
   assert.match(snapshot, /^[a-fA-F0-9-]+$/);
   const identities = await identityRows(source);
   const missingReferences = (
@@ -213,7 +217,13 @@ try {
     )
   ).rows[0].present;
   const sourceProof = {
-    platformSnapshot: await platformSnapshotProof(source),
+    platformSnapshot: await platformSnapshotProof(source, 2),
+    databaseRecoveryPoint: {
+      observedAt: capturedAt,
+      visibility: recoveryPoint.visibility,
+      clock: 'source-database',
+      pointInTimeReplayVerified: false,
+    },
     sourceCatalogDigest: digest(await baselineCatalog(source)),
     sourceDataDigest: digest(await dataEvidence(source)),
     sourceHistoryDigest: digest(
@@ -373,6 +383,11 @@ try {
   console.log(
     JSON.stringify({
       ...verification,
+      platformSnapshot: {
+        ...verification.platformSnapshot,
+        financialControls: undefined,
+        financialControlsCaptured: true,
+      },
       artifact: output.slice(workspace.length + 1),
     }),
   );
