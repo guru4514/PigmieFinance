@@ -49,6 +49,10 @@ function harness() {
   resetPasswordForEmail.mockReset().mockResolvedValue({ error: null });
   const tx = {
     $executeRaw: jest.fn(),
+    auditLog: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'review' }),
+    },
     staff: {
       findFirst: jest
         .fn()
@@ -239,6 +243,7 @@ describe('Existing staff activation', () => {
         run: (_org: string, action: (tx: unknown) => Promise<unknown>) =>
           action({
             $executeRaw: jest.fn(),
+            auditLog: { findFirst: jest.fn().mockResolvedValue(null) },
             staff: {
               findFirst: jest.fn().mockResolvedValue({ role: 'org_admin' }),
               findUnique: jest.fn().mockResolvedValue({
@@ -318,5 +323,163 @@ describe('Existing staff activation', () => {
       service.accountSetup('org', 'staff', 'admin', true),
     ).rejects.toThrow('journal requires operator review');
     expect(inviteUserByEmail).not.toHaveBeenCalled();
+  });
+  function reviewHarness() {
+    const h = harness();
+    process.env.APP_ENV = 'staging';
+    process.env.STAFF_INVITATIONS_ENABLED = 'false';
+    h.identity.app_metadata.pigmie_delivery_journal = [
+      {
+        id: 'original',
+        at: '2020-01-01T00:00:00.000Z',
+        kind: 'invitation',
+        status: 'unknown',
+      },
+    ];
+    return h;
+  }
+  it('audits rejection without modifying the original journal, then permits one fresh attempt', async () => {
+    const { service, tx, identity } = reviewHarness();
+    const original = structuredClone(identity.app_metadata);
+    expect(
+      await service.reconcileRejectedInvitation(
+        'org',
+        'staff',
+        'admin',
+        'original',
+        'provider_auth_rejection',
+      ),
+    ).toMatchObject({ status: 'failed', emailRequested: false });
+    expect(identity.app_metadata).toEqual(original);
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(inviteUserByEmail).not.toHaveBeenCalled();
+    const saved = (tx.auditLog.create.mock.calls[0] as unknown[])[0] as {
+      data: unknown;
+    };
+    expect(saved.data).toMatchObject({
+      action: 'staff.accountSetup.rejected',
+      newValue: {
+        attemptId: 'original',
+        reason: 'smtp_authentication_rejected',
+      },
+    });
+    tx.auditLog.findFirst.mockResolvedValue({ id: 'review' });
+    process.env.STAFF_INVITATIONS_ENABLED = 'true';
+    process.env.STAGING_EMAIL_PROVIDER_VERIFIED = 'true';
+    process.env.STAGING_STAFF_INVITATION_RECIPIENTS = identity.email;
+    expect(await service.accountSetup('org', 'staff', 'admin')).toMatchObject({
+      status: 'failed',
+      canRequest: true,
+    });
+    expect(
+      await service.accountSetup('org', 'staff', 'admin', true),
+    ).toMatchObject({ status: 'requested', canRequest: false });
+    expect(identity.app_metadata.pigmie_delivery_journal).toEqual([
+      ...(original.pigmie_delivery_journal as unknown[]),
+      expect.objectContaining({ status: 'requested' }),
+    ]);
+    expect(inviteUserByEmail).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    'enabled',
+    'production',
+    'demoted',
+    'inactive',
+    'foreign',
+    'stale',
+    'requested',
+    'confirmed',
+    'invited',
+    'sent',
+    'duplicate',
+    'malformed',
+    'evidence',
+  ])(
+    'blocks unsafe %s reconciliation without writes or sends',
+    async (failure) => {
+      const { service, tx, identity } = reviewHarness();
+      if (failure === 'enabled') process.env.STAFF_INVITATIONS_ENABLED = 'true';
+      if (failure === 'production') process.env.APP_ENV = 'production';
+      if (failure === 'demoted') tx.staff.findFirst.mockResolvedValue(null);
+      if (failure === 'inactive')
+        tx.staff.findUnique.mockResolvedValue({ isActive: false });
+      if (failure === 'foreign')
+        identity.app_metadata.pigmie_organization_id = 'other';
+      if (failure === 'requested')
+        (
+          identity.app_metadata.pigmie_delivery_journal as { status: string }[]
+        )[0].status = 'requested';
+      if (failure === 'confirmed')
+        identity.email_confirmed_at = new Date().toISOString();
+      if (failure === 'invited')
+        Object.assign(identity, { invited_at: new Date().toISOString() });
+      if (failure === 'sent')
+        Object.assign(identity, {
+          confirmation_sent_at: new Date().toISOString(),
+        });
+      if (failure === 'duplicate')
+        tx.auditLog.findFirst.mockResolvedValue({ id: 'prior' });
+      if (failure === 'malformed')
+        identity.app_metadata.pigmie_delivery_journal = [{ status: 'unknown' }];
+      await expect(
+        service.reconcileRejectedInvitation(
+          'org',
+          'staff',
+          'admin',
+          failure === 'stale' ? 'other' : 'original',
+          failure === 'evidence' ? 'raw secret url' : 'provider_auth_rejection',
+        ),
+      ).rejects.toThrow();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
+      expect(updateUserById).not.toHaveBeenCalled();
+      expect(inviteUserByEmail).not.toHaveBeenCalled();
+    },
+  );
+  it('audit failure leaves the unknown marker blocked', async () => {
+    const { service, tx } = reviewHarness();
+    tx.auditLog.create.mockRejectedValue(new Error('Synthetic audit failure'));
+    await expect(
+      service.reconcileRejectedInvitation(
+        'org',
+        'staff',
+        'admin',
+        'original',
+        'provider_auth_rejection',
+      ),
+    ).rejects.toThrow('Synthetic audit failure');
+    expect(await service.accountSetup('org', 'staff', 'admin')).toMatchObject({
+      status: 'unknown',
+      canRequest: false,
+    });
+  });
+  it('review does not shorten the cooldown and a new ambiguous send blocks again', async () => {
+    const { service, tx, identity } = reviewHarness();
+    (identity.app_metadata.pigmie_delivery_journal as { at: string }[])[0].at =
+      new Date().toISOString();
+    tx.auditLog.findFirst.mockResolvedValue({ id: 'review' });
+    process.env.STAFF_INVITATIONS_ENABLED = 'true';
+    process.env.STAGING_EMAIL_PROVIDER_VERIFIED = 'true';
+    process.env.STAGING_STAFF_INVITATION_RECIPIENTS = identity.email;
+    await expect(
+      service.accountSetup('org', 'staff', 'admin', true),
+    ).rejects.toThrow('fifteen minutes');
+    (identity.app_metadata.pigmie_delivery_journal as { at: string }[])[0].at =
+      '2020-01-01T00:00:00.000Z';
+    inviteUserByEmail.mockRejectedValue(
+      new Error('Synthetic lost acknowledgement'),
+    );
+    expect(
+      await service.accountSetup('org', 'staff', 'admin', true),
+    ).toMatchObject({ status: 'unknown' });
+    tx.auditLog.findFirst.mockResolvedValue(null);
+    await expect(
+      service.accountSetup('org', 'staff', 'admin', true),
+    ).rejects.toThrow('Operator review');
+    expect(inviteUserByEmail).toHaveBeenCalledTimes(1);
+    const queries = tx.auditLog.findFirst.mock.calls;
+    const lastQuery = (queries[queries.length - 1] as unknown[])[0] as {
+      where: { newValue: { equals: string } };
+    };
+    expect(lastQuery.where.newValue.equals).not.toBe('original');
   });
 });

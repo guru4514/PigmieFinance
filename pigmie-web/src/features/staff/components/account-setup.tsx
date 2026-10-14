@@ -47,6 +47,8 @@ export function AccountSetup({ id }: { id: string }) {
           <p role="status">
             {data.status === "unknown"
               ? "Delivery outcome unknown. Ask the operator to review the existing attempt before retrying."
+              : data.status === "failed"
+                ? "The previous email was rejected before delivery. The operator has reviewed it; its history is preserved."
               : data.status === "requested"
                 ? "Email requested. Inbox delivery and link acceptance are not confirmed."
                 : "No account email has been requested through this workflow."}
@@ -63,7 +65,7 @@ export function AccountSetup({ id }: { id: string }) {
               email provider and application redirect before enabling delivery.
             </p>
           )}
-          {data.retryAt && data.status === "requested" && (
+          {data.retryAt && (data.status === "requested" || data.status === "failed") && (
             <p>
               Another email can be requested after{" "}
               {new Date(data.retryAt).toLocaleString("en-IN")} if the link has

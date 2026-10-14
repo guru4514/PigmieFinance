@@ -3,7 +3,7 @@ import { z } from "zod";
 export const setupSchema = z
   .object({
     emailConfirmed: z.boolean(),
-    status: z.enum(["not_sent", "requested", "unknown"]),
+    status: z.enum(["not_sent", "requested", "unknown", "failed"]),
     kind: z.enum(["invitation", "recovery"]),
     requestedAt: z.string().datetime().nullable(),
     retryAt: z.string().datetime().nullable(),

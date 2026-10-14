@@ -259,6 +259,173 @@ export class StaffService {
     return actor;
   }
 
+  private async readAccountSetup(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    id: string,
+    actorId: string,
+  ) {
+    const actor = await this.lockMutationActor(tx, organizationId, id, actorId);
+    if (actor.role !== 'org_admin')
+      throw new ForbiddenException(
+        'Account setup requires an organization administrator',
+      );
+    const staff = await tx.staff.findUnique({
+      where: { id, organizationId },
+      select: publicStaffSelect,
+    });
+    if (!staff) throw new NotFoundException('Staff not found');
+    if (!staff.isActive)
+      throw new ConflictException('Restore staff access before account setup');
+    const result = await this.supabaseAdmin.auth.admin
+      .getUserById(staff.authUserId)
+      .catch(() => {
+        throw new InternalServerErrorException(
+          'Account status is unavailable; no email was requested',
+        );
+      });
+    const identity = result.data?.user;
+    if (result.error || !identity)
+      throw new InternalServerErrorException(
+        'Account status is unavailable; no email was requested',
+      );
+    if (
+      identity.id !== staff.authUserId ||
+      identity.email?.toLowerCase() !== staff.email.toLowerCase()
+    )
+      throw new ConflictException(
+        'Account identity mismatch requires operator review',
+      );
+    const bannedUntil = (identity as { banned_until?: string }).banned_until;
+    if (
+      bannedUntil &&
+      (!Number.isFinite(Date.parse(bannedUntil)) ||
+        Date.parse(bannedUntil) > Date.now())
+    )
+      throw new ConflictException(
+        'Provider account restriction requires operator review',
+      );
+    const confirmed = !!identity.email_confirmed_at;
+    if (
+      identity.app_metadata.pigmie_organization_id !== undefined &&
+      identity.app_metadata.pigmie_organization_id !== organizationId
+    )
+      throw new ConflictException('Account ownership requires operator review');
+    if (
+      !confirmed &&
+      (identity.app_metadata.pigmie_organization_id !== organizationId ||
+        typeof identity.app_metadata.pigmie_provisioning_attempt !== 'string')
+    )
+      throw new ConflictException(
+        'Unconfirmed account ownership requires operator review',
+      );
+    const rawJournal: unknown = identity.app_metadata.pigmie_delivery_journal;
+    type Attempt = {
+      id: string;
+      at: string;
+      kind: 'invitation' | 'recovery';
+      status: 'unknown' | 'requested';
+    };
+    const valid = (value: unknown): value is Attempt => {
+      if (!value || typeof value !== 'object') return false;
+      const item = value as Record<string, unknown>;
+      return (
+        typeof item.id === 'string' &&
+        typeof item.at === 'string' &&
+        Number.isFinite(Date.parse(item.at)) &&
+        ['invitation', 'recovery'].includes(String(item.kind)) &&
+        ['unknown', 'requested'].includes(String(item.status))
+      );
+    };
+    if (
+      rawJournal !== undefined &&
+      (!Array.isArray(rawJournal) || !rawJournal.every(valid))
+    )
+      throw new ConflictException(
+        'Account delivery journal requires operator review',
+      );
+    const journal: Attempt[] = rawJournal ?? [];
+    return { staff, identity, journal, confirmed };
+  }
+
+  /** Trusted staging operator review only; deliberately not exposed by a controller. */
+  async reconcileRejectedInvitation(
+    organizationId: string,
+    id: string,
+    actorId: string,
+    attemptId: string,
+    evidenceReference: string,
+  ) {
+    if (
+      process.env.APP_ENV !== 'staging' ||
+      process.env.STAFF_INVITATIONS_ENABLED === 'true'
+    )
+      throw new ForbiddenException(
+        'Pause staging account-email delivery before review',
+      );
+    if (!/^[a-z0-9][a-z0-9_-]{7,119}$/.test(evidenceReference))
+      throw new BadRequestException(
+        'A non-secret provider evidence reference is required',
+      );
+    return this.tenantPrisma.run(
+      organizationId,
+      async (tx) => {
+        const { staff, identity, journal, confirmed } =
+          await this.readAccountSetup(tx, organizationId, id, actorId);
+        const last = journal[journal.length - 1];
+        if (
+          !last ||
+          last.id !== attemptId ||
+          last.status !== 'unknown' ||
+          last.kind !== 'invitation' ||
+          confirmed ||
+          identity.invited_at ||
+          identity.confirmation_sent_at
+        )
+          throw new ConflictException(
+            'This attempt cannot be reconciled as a pre-delivery rejection',
+          );
+        const prior = await tx.auditLog.findFirst({
+          where: {
+            organizationId,
+            entityType: 'staff',
+            entityId: id,
+            action: 'staff.accountSetup.rejected',
+            newValue: { path: ['attemptId'], equals: last.id },
+          },
+          select: { id: true },
+        });
+        if (prior)
+          throw new ConflictException('This attempt was already reviewed');
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            actorStaffId: actorId,
+            action: 'staff.accountSetup.rejected',
+            entityType: 'staff',
+            entityId: staff.id,
+            oldValue: { attemptId: last.id, status: last.status, at: last.at },
+            newValue: {
+              attemptId: last.id,
+              status: 'failed',
+              reason: 'smtp_authentication_rejected',
+              evidenceReference,
+              source: 'user_authorized_local_staging_operator',
+            },
+            ipAddress: null,
+            userAgent: 'Authorized local staging operator',
+          },
+        });
+        return {
+          status: 'failed',
+          originalAttemptPreserved: true,
+          emailRequested: false,
+        };
+      },
+      { timeout: 30000, maxWait: 10000 },
+    );
+  }
+
   async accountSetup(
     organizationId: string,
     id: string,
@@ -268,113 +435,37 @@ export class StaffService {
     return this.tenantPrisma.run(
       organizationId,
       async (tx) => {
-        const actor = await this.lockMutationActor(
-          tx,
-          organizationId,
-          id,
-          actorId,
-        );
-        if (actor.role !== 'org_admin')
-          throw new ForbiddenException(
-            'Account setup requires an organization administrator',
-          );
-        const staff = await tx.staff.findUnique({
-          where: { id, organizationId },
-          select: publicStaffSelect,
-        });
-        if (!staff) throw new NotFoundException('Staff not found');
-        if (!staff.isActive)
-          throw new ConflictException(
-            'Restore staff access before account setup',
-          );
-        const result = await this.supabaseAdmin.auth.admin
-          .getUserById(staff.authUserId)
-          .catch(() => {
-            throw new InternalServerErrorException(
-              'Account status is unavailable; no email was requested',
-            );
-          });
-        const identity = result.data?.user;
-        if (result.error || !identity)
-          throw new InternalServerErrorException(
-            'Account status is unavailable; no email was requested',
-          );
-        if (
-          identity.id !== staff.authUserId ||
-          identity.email?.toLowerCase() !== staff.email.toLowerCase()
-        )
-          throw new ConflictException(
-            'Account identity mismatch requires operator review',
-          );
-        const bannedUntil = (identity as { banned_until?: string })
-          .banned_until;
-        if (
-          bannedUntil &&
-          (!Number.isFinite(Date.parse(bannedUntil)) ||
-            Date.parse(bannedUntil) > Date.now())
-        )
-          throw new ConflictException(
-            'Provider account restriction requires operator review',
-          );
-        const confirmed = !!identity.email_confirmed_at;
-        if (
-          identity.app_metadata.pigmie_organization_id !== undefined &&
-          identity.app_metadata.pigmie_organization_id !== organizationId
-        )
-          throw new ConflictException(
-            'Account ownership requires operator review',
-          );
-        if (
-          !confirmed &&
-          (identity.app_metadata.pigmie_organization_id !== organizationId ||
-            typeof identity.app_metadata.pigmie_provisioning_attempt !==
-              'string')
-        )
-          throw new ConflictException(
-            'Unconfirmed account ownership requires operator review',
-          );
-        const rawJournal: unknown =
-          identity.app_metadata.pigmie_delivery_journal;
-        type Attempt = {
-          id: string;
-          at: string;
-          kind: 'invitation' | 'recovery';
-          status: 'unknown' | 'requested';
-        };
-        const valid = (value: unknown): value is Attempt => {
-          if (!value || typeof value !== 'object') return false;
-          const item = value as Record<string, unknown>;
-          return (
-            typeof item.id === 'string' &&
-            typeof item.at === 'string' &&
-            Number.isFinite(Date.parse(item.at)) &&
-            ['invitation', 'recovery'].includes(String(item.kind)) &&
-            ['unknown', 'requested'].includes(String(item.status))
-          );
-        };
-        if (
-          rawJournal !== undefined &&
-          (!Array.isArray(rawJournal) || !rawJournal.every(valid))
-        )
-          throw new ConflictException(
-            'Account delivery journal requires operator review',
-          );
-        const journal: Attempt[] = rawJournal ?? [];
+        const { staff, identity, journal, confirmed } =
+          await this.readAccountSetup(tx, organizationId, id, actorId);
         const last = journal[journal.length - 1];
         const retryAt = last
           ? new Date(Date.parse(last.at) + 15 * 60_000).toISOString()
           : null;
+        const resolution =
+          last?.status === 'unknown'
+            ? await tx.auditLog.findFirst({
+                where: {
+                  organizationId,
+                  entityType: 'staff',
+                  entityId: id,
+                  action: 'staff.accountSetup.rejected',
+                  newValue: { path: ['attemptId'], equals: last.id },
+                },
+                select: { id: true },
+              })
+            : null;
+        const status = resolution ? 'failed' : (last?.status ?? 'not_sent');
         const enabled = staffInvitationDeliveryEnabled(staff.email);
         const view = () => ({
           emailConfirmed: confirmed,
-          status: last?.status ?? 'not_sent',
+          status,
           kind: confirmed ? 'recovery' : 'invitation',
           requestedAt: last?.at ?? null,
           retryAt,
           deliveryEnabled: enabled,
           canRequest:
             enabled &&
-            last?.status !== 'unknown' &&
+            status !== 'unknown' &&
             (!retryAt || Date.parse(retryAt) <= Date.now()),
         });
         if (!send) return view();
@@ -388,7 +479,7 @@ export class StaffService {
           };
         if (!view().canRequest)
           throw new ConflictException(
-            last?.status === 'unknown'
+            status === 'unknown'
               ? 'Delivery outcome is unknown. Operator review is required before retrying.'
               : 'Wait fifteen minutes before requesting another account email',
           );
@@ -414,7 +505,7 @@ export class StaffService {
             'A verified application origin is required for account email',
           );
         }
-        const attempt: Attempt = {
+        const attempt: (typeof journal)[number] = {
           id: randomUUID(),
           at: new Date().toISOString(),
           kind: confirmed ? 'recovery' : 'invitation',

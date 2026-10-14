@@ -11,7 +11,7 @@ const fixture = {
   canRequest: false,
 };
 describe("Account setup response", () => {
-  it.each(["not_sent", "requested", "unknown"])(
+  it.each(["not_sent", "requested", "unknown", "failed"])(
     "accepts explicit %s without inventing delivery evidence",
     (status) => {
       expect(
@@ -38,4 +38,12 @@ describe("Account setup response", () => {
       setupSchema.parse({ ...fixture, actionLink: "synthetic-secret" }),
     ).not.toHaveProperty("actionLink");
   });
+  it('keeps unresolved outcomes and disabled delivery blocked', () => {
+    for (const status of ['unknown','failed']) {
+      expect(setupSchema.safeParse({...fixture,status,requestedAt:'2026-10-14T00:00:00.000Z',canRequest:true}).success).toBe(false);
+    }
+    expect(setupSchema.safeParse({...fixture,status:'unknown',requestedAt:'2026-10-14T00:00:00.000Z',deliveryEnabled:true,canRequest:true}).success).toBe(false);
+    expect(setupSchema.safeParse({...fixture,status:'failed',requestedAt:'2026-10-14T00:00:00.000Z',deliveryEnabled:true,canRequest:true}).success).toBe(true);
+  });
+
 });
