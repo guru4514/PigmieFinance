@@ -5,8 +5,14 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "files": [
+    "dist/**/*.js",
+    "prisma/supabase-ca.crt",
+    "prisma/schema.prisma"
+  ],
   "scripts": {
     "build": "nest build",
+    "verify:runtime-package": "node scripts/verify-runtime-package.mjs",
     "backup:db": "ts-node scripts/backup-db.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

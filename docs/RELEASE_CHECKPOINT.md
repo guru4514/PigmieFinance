@@ -2,6 +2,10 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## API package safeguards — latest continuation
+
+Continued from `46ebae7` on the verified stabilization branch and preserved the four unfinished package-safeguard files. The runtime package now has an explicit asset allowlist, credential inspection and an actual isolated compiled-module/generated-client/TLS-CA probe. Missing CA fails closed, and dummy probe configuration excludes inherited operator secrets and Node hooks. Backend build and 14 focused safeguard tests passed. CI runs the probe after pruning development dependencies; remote CI and hosted rollout remain unverified. See [runtime package evidence](RUNTIME_PACKAGE_VERIFICATION.md). Financial, schema and recovery work was preserved.
+
 ## Reports, scheduled operations and navigation — latest continuation
 
 Current management report roles are reread and locked; branch comparison checks current administrator access. Report populations/dates/loan assignment and CSV formula protection are corrected. Approval submitters cannot review their own requests. Agent import and staff/audit navigation now match retained API permissions. Production startup requires an explicit HTTPS origin; API CI observes its own workflow edits and web CI runs lint.

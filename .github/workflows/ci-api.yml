@@ -7,12 +7,14 @@ on:
     paths:
       - 'pigmie-api/**'
       - '.github/workflows/ci-api.yml'
+      - 'scripts/check-secrets.mjs'
   pull_request:
     branches:
       - main
     paths:
       - 'pigmie-api/**'
       - '.github/workflows/ci-api.yml'
+      - 'scripts/check-secrets.mjs'
 
 jobs:
   build:
@@ -47,3 +49,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Runtime package safeguards
+        run: node --test scripts/verify-runtime-package.test.mjs
+
+      - name: Retain only production dependencies
+        run: npm prune --omit=dev --ignore-scripts
+
+      - name: Verify isolated runtime package
+        run: npm run verify:runtime-package

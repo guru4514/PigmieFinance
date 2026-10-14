@@ -24,6 +24,8 @@ Verification this continuation: 535 backend tests across 43 suites; 83 web tests
 
 ## Remaining work and limits
 
+Latest package continuation: the unfinished runtime-package safeguards are completed. Backend build, 14 focused tests and an isolated compiled-import/generated-client/CA probe passed locally. CI now runs the probe after pruning development dependencies, but remote CI/Node 22/pruned-installation and hosted rollout evidence remain open. See `RUNTIME_PACKAGE_VERIFICATION.md`. No database or provider changes occurred. Current-source and index credential scans are required before saving the local increment.
+
 Read `RELEASE_CHECKPOINT.md`, `REMAINING_RELEASE_ACTIONS.md`, `REMAINING_ACCESS_VERIFICATION.md`, `SCHEDULED_JOB_VERIFICATION.md`, and the improvement plan. Do not treat old paragraphs as current unresolved runtime evidence.
 
 1. Hosted API secret-store/build rollout: no tracked hosting destination/configuration was found. Local maintenance `.env` retains operator credentials; hosted API must receive only its runtime/API settings and public CA artifact, then pass actual startup/access checks.

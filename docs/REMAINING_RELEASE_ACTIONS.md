@@ -22,6 +22,8 @@ The repository contains API/web/secret-check CI and an encrypted database-to-R2 
 
 ## Concrete local actions
 
+Package-safeguard continuation: action 2 now has a passing local isolated npm-package probe and 14 focused regressions; CI performs the check after pruning development dependencies. The local installation was preserved, so remote CI/pruned-installation acceptance remains open. See [runtime package verification](RUNTIME_PACKAGE_VERIFICATION.md). Production origin validation and API/web workflow/lint corrections in actions 1/3 were completed in the preceding report/scheduled-operation checkpoint; the older inspection descriptions below are historical findings, not newly discovered defects.
+
 1. Validate production configuration before bootstrap. Require an explicit permitted frontend origin; do not treat wildcard/default localhost as a production origin. Keep development/staging loopback use supported. Errors must omit configured values.
 2. Verify a clean compiled API artifact includes `prisma/supabase-ca.crt`, generated Prisma client and the files needed by the runtime. The certificate is public; database credentials are not build assets. The runtime CA path is resolved relative to compiled code, so copying `dist` alone is insufficient without verifying the remaining runtime files.
 3. Review CI coverage. At inspection, API CI filters only `pigmie-api/**`, excluding changes to `.github/workflows/ci-api.yml`; both application jobs build/test but do not run lint. Secret checks are a separate workflow. Confirm desired branch protection and workflow results remotely before claiming that CI gates publication. Do not use the API's autofix lint command as an unexplained CI mutation.
