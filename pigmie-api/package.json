@@ -13,6 +13,7 @@
   "scripts": {
     "build": "nest build",
     "verify:runtime-package": "node scripts/verify-runtime-package.mjs",
+    "verify:production-install": "node scripts/verify-production-install.mjs",
     "backup:db": "ts-node scripts/backup-db.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

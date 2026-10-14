@@ -8,6 +8,7 @@ on:
       - 'pigmie-api/**'
       - '.github/workflows/ci-api.yml'
       - 'scripts/check-secrets.mjs'
+      - 'pigmie-web/package*.json'
   pull_request:
     branches:
       - main
@@ -15,6 +16,7 @@ on:
       - 'pigmie-api/**'
       - '.github/workflows/ci-api.yml'
       - 'scripts/check-secrets.mjs'
+      - 'pigmie-web/package*.json'
 
 jobs:
   build:
@@ -53,8 +55,5 @@ jobs:
       - name: Runtime package safeguards
         run: node --test scripts/verify-runtime-package.test.mjs
 
-      - name: Retain only production dependencies
-        run: npm prune --omit=dev --ignore-scripts
-
-      - name: Verify isolated runtime package
-        run: npm run verify:runtime-package
+      - name: Verify clean production installation and runtime package
+        run: npm run verify:production-install

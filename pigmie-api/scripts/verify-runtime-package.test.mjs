@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { join } from 'node:path';
 import {
   probeEnvironment,
   verifyPackageEntries,
@@ -67,4 +68,15 @@ test('isolated probe excludes operator secrets, runtime secrets and Node hooks',
     'APP_ENV',
   ])
     assert.equal(environment[name], undefined);
+});
+
+test('the runtime probe resolves the selected clean dependency installation', () => {
+  const environment = probeEnvironment(
+    { NODE_PATH: 'untrusted-fallback' },
+    'isolated-installation',
+  );
+  assert.equal(
+    environment.NODE_PATH,
+    join('isolated-installation', 'node_modules'),
+  );
 });

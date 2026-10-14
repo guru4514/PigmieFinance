@@ -2,6 +2,8 @@
 
 The unfinished package-safeguard increment was retained and completed on `codex/four-priority-stabilization`, continuing from `46ebae7`. No database, provider, hosted deployment or financial records were changed.
 
+Latest continuation: an actual fresh Node 22.23.3/npm 10.9.9 production installation, newly generated Prisma client and the final compiled-package probe now pass. CI performs this clean rehearsal instead of pruning the workspace installation. See [clean production verification](PRODUCTION_INSTALL_VERIFICATION_2026-10-14.md) for exact graph/advisory evidence and remaining hosted/remote-CI limits. The original `c019924` package-only evidence below is retained as historical context.
+
 ## Package contract
 
 The API manifest allows compiled JavaScript, the public Supabase CA and Prisma schema into the npm package. The verifier rejects other assets, tests, source maps, traversal paths, missing required files and recognized credential content. Source environment files, recovery archives, private keys, migrations and maintenance scripts are excluded.

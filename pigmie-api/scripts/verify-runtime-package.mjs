@@ -15,7 +15,7 @@ const script = fileURLToPath(import.meta.url);
 const api = resolve(dirname(script), '..');
 let phase = 'package creation';
 
-export function probeEnvironment(source) {
+export function probeEnvironment(source, dependenciesRoot = api) {
   const environment = {};
   for (const name of [
     'PATH',
@@ -30,7 +30,7 @@ export function probeEnvironment(source) {
   return {
     ...environment,
     NODE_ENV: 'production',
-    NODE_PATH: join(api, 'node_modules'),
+    NODE_PATH: join(dependenciesRoot, 'node_modules'),
     SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',
     RUNTIME_DATABASE_URL:
       'postgresql://pigmie_runtime:dummy-password@db.abcdefghijklmnopqrst.supabase.co/postgres',
@@ -106,7 +106,7 @@ async function probe(root) {
   );
 }
 
-async function verify() {
+export async function verifyRuntimePackage(dependenciesRoot = api) {
   const temporary = mkdtempSync(join(tmpdir(), 'pigmie-runtime-package-'));
   try {
     assert.ok(
@@ -150,9 +150,9 @@ async function verify() {
       );
     }
     // The artifact is isolated from repository assets. Dependencies come from the
-    // installation being verified; CI prunes development dependencies beforehand.
+    // installation being verified; CI supplies a fresh production installation.
     phase = 'isolated runtime probe';
-    const environment = probeEnvironment(process.env);
+    const environment = probeEnvironment(process.env, dependenciesRoot);
     try {
       execFileSync(process.execPath, [script, '--probe', root], {
         cwd: root,
@@ -172,6 +172,8 @@ async function verify() {
       'Runtime package verified: isolated compiled imports, generated client, verified TLS CA, no credential assets.',
     );
   } finally {
+    assert.equal(dirname(resolve(temporary)), resolve(tmpdir()));
+    assert.ok(temporary.startsWith(join(tmpdir(), 'pigmie-runtime-package-')));
     rmSync(temporary, { recursive: true, force: true });
   }
 }
@@ -179,7 +181,7 @@ async function verify() {
 if (process.argv[1] && resolve(process.argv[1]) === script) {
   try {
     if (process.argv[2] === '--probe') await probe(resolve(process.argv[3]));
-    else await verify();
+    else await verifyRuntimePackage();
   } catch (error) {
     console.error(
       `Failure type: ${/^[A-Z_]+$/.test(error.code ?? '') ? error.code : 'CHECK_FAILED'}`,
