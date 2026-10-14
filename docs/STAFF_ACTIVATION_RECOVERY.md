@@ -10,7 +10,7 @@
 6. Secrets: public response contains status/timestamps only; never links, tokens, provider bodies or credentials. Password setting remains provider-controlled.
 7. Expiry: session/MFA guards stay mandatory. Expired links may be requested again after cooldown; password page must visibly handle missing/expired session and retain normal MFA admission.
 8. Concurrency: actor/target locks serialize current authorization and delivery attempts. Journal is persisted before send and survives database rollback/process crash. No automatic retries of external effects. Unknown outcomes require operator review; known requests have a fifteen-minute cooldown.
-9. External failure: bounded provider calls; failure before durable journal causes no send. Interrupted send or completion-write failure leaves durable unknown outcome. Staging always suppresses email; other environments require explicit opt-in and a valid configured origin. Provider acceptance is not delivery confirmation.
+9. External failure: bounded provider calls; failure before durable journal causes no send. Interrupted send or completion-write failure leaves durable unknown outcome. Staging defaults to suppressed email; the later controlled allowlist exception and its verified configuration gates are documented in FAST_COLLECTION_WORKFLOW.md. Provider acceptance is not delivery confirmation.
 
 ## Scope
 
@@ -32,6 +32,6 @@ Initial verification found an Array.at project-target mismatch, a controller-tes
 
 ## Operator activation and remaining gates
 
-Staging always suppresses email, even with `STAFF_INVITATIONS_ENABLED=true`. Elsewhere delivery defaults to disabled, requires that flag and an exact CORS origin (HTTPS in production). The operator must approve and verify sender/provider settings, `/update-password` redirect allowlist, inbox receipt, expired-link behavior and recipient password/MFA/assignment admission before enabling delivery. This run does not enable settings or activate real recipients.
+Latest continuation: staging defaults to suppressed email and now has a controlled allowlist exception requiring explicit enablement, provider verification and up to five exact approved mailboxes; see [controlled staging activation](FAST_COLLECTION_WORKFLOW.md). Elsewhere delivery defaults to disabled, requires that flag and an exact CORS origin (HTTPS in production). The operator must approve and verify sender/provider settings, `/update-password` redirect allowlist, inbox receipt, expired-link behavior and recipient password/MFA/assignment admission before enabling delivery. This run does not enable settings or activate real recipients.
 
 Unknown attempts cannot be resent through this UI. Preserve evidence, review provider outcome and coordinate any reconciliation with paused account-email mutations. Never blindly clear markers, change confirmation, adopt identities or recreate staff. Independent SQL attempt/completion history, receipts/webhooks, monitoring and an audited reconciliation tool remain broader backlog 18/20 work. The bounded provider journal supports safe interruption/restart; it is not an immutable delivery ledger or completed activation evidence. Financial records, payment/outbox identifiers and native deferral remain intact. Manual testing is optional feedback; physical-device acceptance remains separate.

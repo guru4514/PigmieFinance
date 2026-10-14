@@ -113,13 +113,13 @@ export function CollectionsTable({ collections }: CollectionsTableProps) {
                           onClick={() => {
                             setSelectedReceipt({
                               id: collection.id,
+                              state: collection.status.toLowerCase() === 'reversed' ? 'reversed' : 'confirmed',
                               amount: collection.amount,
                               collectionDate: collection.collectedAt || collection.createdAt || new Date().toISOString(),
                               collectionMethod: collection.collectionMethod || 'cash',
                               customerName: collection.customerName,
                               customerPhone: collection.customerPhone,
                               loanId: collection.loanId || collection.id,
-                              outstandingBalance: collection.outstandingBalance || 0,
                               receiptNumber: collection.receiptNumber,
                             });
                             setReceiptModalOpen(true);

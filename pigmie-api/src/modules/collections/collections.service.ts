@@ -551,13 +551,34 @@ export class CollectionsService {
         doc.on('end', () => resolve(Buffer.concat(buffers)));
         doc.on('error', reject);
 
-        doc.fontSize(20).text('Receipt', { align: 'center' });
+        doc
+          .fontSize(20)
+          .text(
+            collection.status === 'reversed'
+              ? 'Reversed payment record'
+              : 'Server-recorded payment receipt',
+            { align: 'center' },
+          );
+        if (collection.status === 'reversed')
+          doc
+            .fontSize(12)
+            .text(
+              'This payment was reversed. This record is not proof of an active payment.',
+            );
         doc.moveDown();
         doc.fontSize(12).text(`Organization ID: ${organizationId}`);
         doc.text(`Receipt ID (Collection ID): ${collection.id}`);
+        if (collection.receiptNumber)
+          doc.text(`Server receipt number: ${collection.receiptNumber}`);
+        doc.text(`Loan reference: ${collection.loanId}`);
+        doc.text(
+          `Collection date: ${collection.collectionDate.toISOString().slice(0, 10)}`,
+        );
+        doc.text(`Method: ${collection.collectionMethod}`);
+        doc.text(`Status: ${collection.status}`);
         doc.text(`Date and Time: ${collection.collectedAt.toISOString()}`);
         doc.text(`Customer Name: ${collection.customer.fullName}`);
-        doc.text(`Amount Collected: ${collection.amount.toString()}`);
+        doc.text(`Amount recorded (INR): ${collection.amount.toFixed(2)}`);
         doc.text(`Agent Name: ${collection.collectedBy.fullName}`);
 
         doc.end();

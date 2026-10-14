@@ -21,7 +21,7 @@ import {
 import { MapPin, Camera, AlertCircle } from "lucide-react";
 
 const collectionSchema = z.object({
-  amount: z.number().positive("Amount must be greater than zero"),
+  amount: z.number().finite().positive().multipleOf(0.01),
   collectionMethod: z.enum(["cash", "cheque", "other"]),
   notes: z.string().optional(),
 });
@@ -35,12 +35,18 @@ import { usePendingCollections } from "@/shared/hooks/use-pending-collections";
 import { readCollectionPhoto } from "@/shared/lib/collection-photo";
 import type { CollectionInput } from "@/shared/lib/offline-queue";
 import { toast } from "sonner";
+import { businessDay } from "@/shared/lib/offline-workspace";
+import {
+  ReceiptModal,
+  type ReceiptCollection,
+} from "../components/receipt-modal";
 import { useTranslation } from "react-i18next";
 
 export function RecordCollectionPage() {
   const { t } = useTranslation();
   const { loanId } = useParams<{ loanId: string }>();
   const navigate = useNavigate();
+  const [receipt, setReceipt] = useState<ReceiptCollection | null>(null);
   const { mutateAsync: recordCollection } = useRecordCollection(loanId);
   const { pendingCollections, queueError, queueLoading } =
     usePendingCollections();
@@ -79,12 +85,12 @@ export function RecordCollectionPage() {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
           });
-          toast.success("Location captured");
+          toast.success(t("recordHelp.locationOk"));
         },
-        (error) => toast.error("Failed to capture location: " + error.message),
+        () => toast.error(t("recordHelp.locationFailed")),
       );
     } else {
-      toast.error("Geolocation is not supported by this browser.");
+      toast.error(t("recordHelp.locationFailed"));
     }
   };
 
@@ -95,7 +101,7 @@ export function RecordCollectionPage() {
       const reader = new FileReader();
       reader.onloadend = () => {
         setPhotoUrl(reader.result as string);
-        toast.success("Photo captured");
+        toast.success(t("recordHelp.photoOk"));
       };
       reader.readAsDataURL(file);
     }
@@ -117,11 +123,7 @@ export function RecordCollectionPage() {
         clientGeneratedId: crypto.randomUUID(),
         loanId,
         amount: data.amount,
-        collectionDate: new Date(
-          new Date().getTime() - new Date().getTimezoneOffset() * 60000,
-        )
-          .toISOString()
-          .split("T")[0],
+        collectionDate: businessDay(),
         collectedAt: new Date().toISOString(),
         collectionMethod: data.collectionMethod,
         notes: data.notes,
@@ -135,14 +137,26 @@ export function RecordCollectionPage() {
       const result = await recordCollection(collection);
       if (result.status === "recorded") {
         setStatus("success");
-        toast.success("Collection recorded successfully");
+        toast.success(t("recordHelp.confirmed"));
       } else {
         setStatus("pending");
         toast.info(
           "Saved on this device. Pending sync — do not record this payment again.",
         );
       }
-      navigate(`/app/loans/${loanId}`);
+      const saved =
+        result.status === "recorded" ? result.acknowledgement.collection : null;
+      setReceipt({
+        id: saved?.id ?? collection.clientGeneratedId,
+        state: saved ? "confirmed" : "provisional",
+        receiptNumber: saved?.receiptNumber ?? undefined,
+        amount: saved?.amount ?? collection.amount,
+        collectionDate: saved?.collectionDate ?? collection.collectionDate,
+        collectionMethod:
+          saved?.collectionMethod ?? collection.collectionMethod,
+        loanId: saved?.loanId ?? loanId,
+        customerName: t("receipt.unknownCustomer"),
+      });
     } catch (error: unknown) {
       setStatus("error");
       toast.error(
@@ -169,6 +183,9 @@ export function RecordCollectionPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          <p className="mb-4 text-sm text-muted-foreground">
+            {t("recordHelp.optional")}
+          </p>
           <form onSubmit={onSubmit} className="space-y-6">
             {(queueError || hasPendingCollection) && (
               <p
@@ -192,7 +209,7 @@ export function RecordCollectionPage() {
               />
               {errors.amount && (
                 <p className="text-destructive text-sm">
-                  {errors.amount.message}
+                  {t("recordHelp.amountError")}
                 </p>
               )}
             </div>
@@ -203,7 +220,12 @@ export function RecordCollectionPage() {
               </Label>
               <Select
                 defaultValue="cash"
-                onValueChange={(val: any) => setValue("collectionMethod", val)}
+                onValueChange={(val) =>
+                  setValue(
+                    "collectionMethod",
+                    val as RecordCollectionInput["collectionMethod"],
+                  )
+                }
               >
                 <SelectTrigger className="bg-background/50 border-border">
                   <SelectValue
@@ -285,6 +307,7 @@ export function RecordCollectionPage() {
               type="submit"
               className="w-full font-semibold"
               disabled={
+                !!receipt ||
                 isSubmitting ||
                 hasPendingCollection ||
                 !!queueError ||
@@ -303,6 +326,11 @@ export function RecordCollectionPage() {
               </div>
             )}
           </form>
+          <ReceiptModal
+            open={!!receipt}
+            collection={receipt}
+            onClose={() => navigate(`/app/loans/${loanId}`)}
+          />
         </CardContent>
       </Card>
     </div>

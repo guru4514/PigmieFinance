@@ -1,51 +1,127 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { processSyncQueue, type CollectionInput } from '@/shared/lib/offline-queue';
-import { usePendingCollections } from '@/shared/hooks/use-pending-collections';
-import { readCollectionPhoto } from '@/shared/lib/collection-photo';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCollectionsToday, useRecordCollection } from '../hooks/use-collections';
-import { Card, CardContent } from '@/shared/components/ui/card';
-import { Badge } from '@/shared/components/ui/badge';
-import { MapPin, Phone, User, IndianRupee, ListX, MessageCircle, Check, Search, Calendar, ChevronDown, ChevronUp, Camera } from 'lucide-react';
-import { Button } from '@/shared/components/ui/button';
-import { Input } from '@/shared/components/ui/input';
-import { EmptyState } from '@/shared/components/ui/empty-state';
-import { useAuth } from '@/shared/hooks/use-auth';
-import { openWhatsApp, generateReminderMessage } from '@/shared/lib/whatsapp';
-import { toast } from 'sonner';
-import { useTranslation } from 'react-i18next';
-import { ReceiptModal, ReceiptCollection } from '@/features/collections/components/receipt-modal';
-import { businessDay } from '@/shared/lib/offline-workspace';
+import React, { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import {
+  processSyncQueue,
+  type CollectionInput,
+} from "@/shared/lib/offline-queue";
+import { usePendingCollections } from "@/shared/hooks/use-pending-collections";
+import { readCollectionPhoto } from "@/shared/lib/collection-photo";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useCollectionsToday,
+  useRecordCollection,
+} from "../hooks/use-collections";
+import { Card, CardContent } from "@/shared/components/ui/card";
+import { Badge } from "@/shared/components/ui/badge";
+import {
+  MapPin,
+  Phone,
+  User,
+  IndianRupee,
+  ListX,
+  MessageCircle,
+  Check,
+  Search,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  Camera,
+} from "lucide-react";
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { EmptyState } from "@/shared/components/ui/empty-state";
+import { useAuth } from "@/shared/hooks/use-auth";
+import { openWhatsApp, generateReminderMessage } from "@/shared/lib/whatsapp";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import {
+  ReceiptModal,
+  ReceiptCollection,
+} from "@/features/collections/components/receipt-modal";
+import { businessDay } from "@/shared/lib/offline-workspace";
 
-const PresetAmountChip = ({ amount, selected, onClick }: { amount: number, selected: boolean, onClick: () => void }) => (
-  <Badge 
-    variant="outline" 
-    className={`cursor-pointer px-3 py-1.5 text-sm ${selected ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-muted'}`}
+const PresetAmountChip = ({
+  amount,
+  selected,
+  onClick,
+}: {
+  amount: number;
+  selected: boolean;
+  onClick: () => void;
+}) => (
+  <Badge
+    variant="outline"
+    className={`cursor-pointer px-3 py-1.5 text-sm ${selected ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted"}`}
     onClick={onClick}
   >
     ₹{amount}
   </Badge>
 );
 
-const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmount, queueUnavailable }: { item: any, isAccountant: boolean, pendingAmount: number, pendingEvidenceAmount: number, queueUnavailable: boolean }) => {
+const CollectionCard = ({
+  item,
+  isAccountant,
+  pendingAmount,
+  pendingEvidenceAmount,
+  queueUnavailable,
+  onReceipt,
+}: {
+  item: any;
+  isAccountant: boolean;
+  pendingAmount: number;
+  pendingEvidenceAmount: number;
+  queueUnavailable: boolean;
+  onReceipt: (receipt: ReceiptCollection) => void;
+}) => {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const [customAmount, setCustomAmount] = useState<number | ''>(item.amountDue);
-  const { mutateAsync: recordCollection, isPending } = useRecordCollection(item.loanId || item.id);
-  const isCollected = item.status === 'collected';
+  const [customAmount, setCustomAmount] = useState<number | "">(item.amountDue);
+  const { mutateAsync: recordCollection, isPending } = useRecordCollection(
+    item.loanId || item.id,
+  );
+  const isCollected = item.status === "collected";
   const [photoFile, setPhotoFile] = React.useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = React.useState(false);
   const submitting = React.useRef(false);
-  const [showReceipt, setShowReceipt] = useState(false);
-  const [receiptData, setReceiptData] = useState<ReceiptCollection | null>(null);
+  const [location, setLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  }>();
+  const captureLocation = () => {
+    if (!navigator.geolocation) {
+      toast.warning(t("recordHelp.locationFailed"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        toast.success(t("recordHelp.locationOk"));
+      },
+      () => toast.warning(t("recordHelp.locationFailed")),
+      { timeout: 5000, enableHighAccuracy: false },
+    );
+  };
 
   const handleCollect = async () => {
-    if (submitting.current || pendingAmount > 0 || pendingEvidenceAmount > 0 || queueUnavailable) return;
-    if (!customAmount || customAmount <= 0) {
-      toast.error('Please enter a valid amount');
+    if (
+      submitting.current ||
+      pendingAmount > 0 ||
+      pendingEvidenceAmount > 0 ||
+      queueUnavailable
+    )
+      return;
+    if (
+      !customAmount ||
+      !Number.isFinite(customAmount) ||
+      customAmount <= 0 ||
+      Math.abs(customAmount * 100 - Math.round(customAmount * 100)) > 1e-7
+    ) {
+      toast.error(t("recordHelp.amountError"));
       return;
     }
     submitting.current = true;
@@ -55,29 +131,32 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
         clientGeneratedId: crypto.randomUUID(),
         loanId: item.loanId || item.id,
         amount: Number(customAmount),
-        collectionDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+        collectionDate: businessDay(),
         collectedAt: new Date().toISOString(),
-        collectionMethod: 'cash',
-        ...(photoFile ? { offlinePhotoBase64: await readCollectionPhoto(photoFile) } : {}),
+        collectionMethod: "cash",
+        ...location,
+        ...(photoFile
+          ? { offlinePhotoBase64: await readCollectionPhoto(photoFile) }
+          : {}),
       };
-      if (navigator.geolocation) {
-        const location = await new Promise<GeolocationPosition | null>(resolve => {
-          navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { timeout: 5000, enableHighAccuracy: false });
-        });
-        if (location) {
-          payload.latitude = location.coords.latitude;
-          payload.longitude = location.coords.longitude;
-        } else toast.warning('Location unavailable. Saving without GPS coordinates.');
-      }
       const result = await recordCollection(payload);
       setExpanded(false);
-      if (result.status === 'pending') {
-        toast.info('Saved on this device. Pending sync — do not record this payment again.');
+      if (result.status === "pending") {
+        toast.info(t("recordHelp.pending"));
+        onReceipt({
+          id: payload.clientGeneratedId,
+          state: "provisional",
+          amount: payload.amount,
+          collectionDate: payload.collectionDate,
+          collectionMethod: payload.collectionMethod,
+          customerName: item.customerName,
+          loanId: payload.loanId,
+        });
         return;
       }
       const recorded = result.acknowledgement.collection;
-      toast.success(`Collected ₹${recorded.amount} from ${item.customerName}`);
-      setReceiptData({
+      toast.success(t("recordHelp.confirmed"));
+      onReceipt({
         id: recorded.id,
         receiptNumber: recorded.receiptNumber ?? undefined,
         amount: recorded.amount,
@@ -87,33 +166,69 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
         customerPhone: item.phone,
         loanId: recorded.loanId,
       });
-      setShowReceipt(true);
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'Could not save the collection. Please retry.');
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not save the collection. Please retry.",
+      );
     } finally {
       submitting.current = false;
       setIsUploading(false);
     }
   };
-  const presetAmounts = [item.amountDue, 100, 200, 500, 1000].filter((v, i, a) => a.indexOf(v) === i && v > 0).sort((a, b) => a - b);
+  const presetAmounts = [item.amountDue, 100, 200, 500, 1000]
+    .filter((v, i, a) => a.indexOf(v) === i && v > 0)
+    .sort((a, b) => a - b);
 
   return (
-    <Card className={`glassmorphism transition-all overflow-hidden ${isCollected ? 'bg-card/20 opacity-75' : 'bg-card/40 hover:bg-card/60'}`}>
-      <div className={`h-1 w-full ${isCollected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+    <Card
+      className={`glassmorphism transition-all overflow-hidden ${isCollected ? "bg-card/20 opacity-75" : "bg-card/40 hover:bg-card/60"}`}
+    >
+      <div
+        className={`h-1 w-full ${isCollected ? "bg-emerald-500" : "bg-amber-500"}`}
+      />
       <CardContent className="p-4 sm:p-5">
-        {pendingAmount > 0 && <p role="status" className="mb-3 text-sm text-amber-600 dark:text-amber-400">₹{pendingAmount} saved on this device, pending sync. Do not collect this payment again.</p>}
-        {pendingEvidenceAmount > 0 && <p role="status" className="mb-3 text-sm text-amber-600 dark:text-amber-400">₹{pendingEvidenceAmount} payment confirmed. Its photo is still saved on this device for retry. Sync the photo before recording another payment.</p>}
+        {pendingAmount > 0 && (
+          <p
+            role="status"
+            className="mb-3 text-sm text-amber-600 dark:text-amber-400"
+          >
+            ₹{pendingAmount} saved on this device, pending sync. Do not collect
+            this payment again.
+          </p>
+        )}
+        {pendingEvidenceAmount > 0 && (
+          <p
+            role="status"
+            className="mb-3 text-sm text-amber-600 dark:text-amber-400"
+          >
+            ₹{pendingEvidenceAmount} payment confirmed. Its photo is still saved
+            on this device for retry. Sync the photo before recording another
+            payment.
+          </p>
+        )}
         {/* Header Section */}
-        <div 
-          className={`flex justify-between items-start ${!isCollected && !isAccountant ? 'cursor-pointer' : ''}`} 
-          onClick={() => !isCollected && !isAccountant && setExpanded(!expanded)}
+        <div
+          className={`flex justify-between items-start ${!isCollected && !isAccountant ? "cursor-pointer" : ""}`}
+          onClick={() =>
+            !isCollected && !isAccountant && setExpanded(!expanded)
+          }
         >
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCollected ? 'bg-emerald-500/20 text-emerald-500' : 'bg-secondary text-secondary-foreground'}`}>
-              {isCollected ? <Check className="w-5 h-5" /> : <User className="w-5 h-5" />}
+            <div
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCollected ? "bg-emerald-500/20 text-emerald-500" : "bg-secondary text-secondary-foreground"}`}
+            >
+              {isCollected ? (
+                <Check className="w-5 h-5" />
+              ) : (
+                <User className="w-5 h-5" />
+              )}
             </div>
             <div>
-              <h3 className="font-semibold text-lg line-clamp-1">{item.customerName}</h3>
+              <h3 className="font-semibold text-lg line-clamp-1">
+                {item.customerName}
+              </h3>
               <div className="flex items-center text-sm text-muted-foreground mt-0.5">
                 <Phone className="w-3 h-3 mr-1" /> {item.phone}
               </div>
@@ -124,78 +239,124 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
               <IndianRupee className="w-4 h-4 mr-1" /> {item.amountDue}
             </div>
             {isCollected ? (
-              <Badge className="mt-1 bg-emerald-500/20 text-emerald-500 border-none">{t('collection.collectedCaps')}</Badge>
+              <Badge className="mt-1 bg-emerald-500/20 text-emerald-500 border-none">
+                {t("collection.collectedCaps")}
+              </Badge>
             ) : (
               <div className="flex items-center justify-end mt-1 text-muted-foreground">
-                <span className="text-xs mr-1">{t('collection.due')}</span>
-                {!isAccountant && (expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />)}
+                <span className="text-xs mr-1">{t("collection.due")}</span>
+                {!isAccountant &&
+                  (expanded ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  ))}
               </div>
             )}
           </div>
         </div>
-        
+
         {/* Expanded Collection Action Section */}
         {expanded && !isCollected && !isAccountant && (
           <div className="mt-4 pt-4 border-t border-border/50 animate-in slide-in-from-top-2">
+            <p className="mb-3 text-sm text-muted-foreground">
+              {t("recordHelp.optional")}
+            </p>
+            <Button
+              variant="outline"
+              disabled={isPending || isUploading}
+              onClick={captureLocation}
+            >
+              <MapPin className="w-4 h-4 mr-2" />
+              {t(location ? "recordHelp.locationOk" : "recordHelp.location")}
+            </Button>
             <div className="mb-3">
-              <p className="text-sm font-medium mb-2 text-muted-foreground">{t('collection.selectAmount')}</p>
+              <p className="text-sm font-medium mb-2 text-muted-foreground">
+                {t("collection.selectAmount")}
+              </p>
               <div className="flex flex-wrap gap-2">
                 {presetAmounts.map((amt) => (
-                  <PresetAmountChip 
-                    key={amt} 
-                    amount={amt} 
+                  <PresetAmountChip
+                    key={amt}
+                    amount={amt}
                     selected={customAmount === amt}
                     onClick={() => setCustomAmount(amt)}
                   />
                 ))}
               </div>
             </div>
-            
+
             <div className="flex items-end gap-3 mt-4">
               <div className="flex-1">
-                <label className="text-sm font-medium mb-1 block text-muted-foreground">{t('collection.customAmount')}</label>
+                <label className="text-sm font-medium mb-1 block text-muted-foreground">
+                  {t("collection.customAmount")}
+                </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <IndianRupee className="h-4 w-4 text-muted-foreground" />
                   </div>
-                  <Input 
-                    type="number" 
-                    value={customAmount} 
-                    onChange={(e) => setCustomAmount(e.target.value ? Number(e.target.value) : '')}
+                  <Input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={customAmount}
+                    onChange={(e) =>
+                      setCustomAmount(
+                        e.target.value ? Number(e.target.value) : "",
+                      )
+                    }
                     className="pl-9 h-11 text-lg font-semibold bg-background/50"
                     onClick={(e) => e.stopPropagation()}
                   />
                 </div>
               </div>
-              <input 
-                type="file" 
-                accept="image/*" 
-                capture="environment" 
-                className="hidden" 
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
                 ref={fileInputRef}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
                     setPhotoFile(file);
                     const reader = new FileReader();
-                    reader.onloadend = () => setPhotoPreview(reader.result as string);
+                    reader.onloadend = () =>
+                      setPhotoPreview(reader.result as string);
                     reader.readAsDataURL(file);
                   }
                 }}
               />
-              <Button 
+              <Button
                 variant="outline"
-                className={`h-11 w-11 p-0 shrink-0 ${photoPreview ? 'border-primary text-primary bg-primary/10' : ''}`}
-                onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+                aria-label={t("recordHelp.photo")}
+                title={t("recordHelp.photo")}
+                className={`h-11 w-11 p-0 shrink-0 ${photoPreview ? "border-primary text-primary bg-primary/10" : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
               >
                 <Camera className="w-5 h-5" />
               </Button>
-              <Button 
+              <Button
                 className="h-11 px-6 bg-emerald-600 hover:bg-emerald-700 text-foreground font-semibold shadow-sm"
-                onClick={(e) => { e.stopPropagation(); handleCollect(); }}
-                disabled={isPending || isUploading || !customAmount || pendingAmount > 0 || pendingEvidenceAmount > 0 || queueUnavailable}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCollect();
+                }}
+                disabled={
+                  isPending ||
+                  isUploading ||
+                  !customAmount ||
+                  pendingAmount > 0 ||
+                  pendingEvidenceAmount > 0 ||
+                  queueUnavailable
+                }
               >
-                {isPending || isUploading ? t('collection.saving') : t('collection.collect')}
+                {isPending || isUploading
+                  ? t("collection.saving")
+                  : t("collection.collect")}
               </Button>
             </div>
           </div>
@@ -207,13 +368,13 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
             <MapPin className="w-4 h-4 mr-1 text-primary/70 shrink-0" />
             <span className="truncate">{item.location}</span>
           </div>
-          
+
           {!isCollected && (
-            <Button 
-              size="sm" 
+            <Button
+              size="sm"
               variant="ghost"
               disabled={!item.phone}
-              title={!item.phone ? 'No phone number available' : undefined}
+              title={!item.phone ? "No phone number available" : undefined}
               className="h-8 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366] disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={(e) => {
                 e.stopPropagation();
@@ -228,16 +389,11 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
               }}
             >
               <MessageCircle className="w-4 h-4 mr-1.5" />
-              {t('collection.whatsapp')}
+              {t("collection.whatsapp")}
             </Button>
           )}
         </div>
       </CardContent>
-      <ReceiptModal 
-        open={showReceipt} 
-        onClose={() => setShowReceipt(false)} 
-        collection={receiptData} 
-      />
     </Card>
   );
 };
@@ -245,18 +401,28 @@ const CollectionCard = ({ item, isAccountant, pendingAmount, pendingEvidenceAmou
 export function CollectionsTodayPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const isAccountant = user?.userType === 'staff' && user.role === 'accountant';
-  const [searchQuery, setSearchQuery] = useState('');
+  const isAccountant = user?.userType === "staff" && user.role === "accountant";
+  const [receipt, setReceipt] = useState<ReceiptCollection | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState(businessDay());
-  const { data: collectionsResponse, isLoading, isError, refetch } = useCollectionsToday(selectedDate);
-  const { owner, pendingCollections, legacyCount, queueError, queueLoading } = usePendingCollections();
+  const {
+    data: collectionsResponse,
+    isLoading,
+    isError,
+    refetch,
+  } = useCollectionsToday(selectedDate);
+  const { owner, pendingCollections, legacyCount, queueError, queueLoading } =
+    usePendingCollections();
   const pendingCount = pendingCollections.length;
   const [isSyncing, setIsSyncing] = useState(false);
   const queryClient = useQueryClient();
-  
+
   // The API returns an array directly, not a paginated { data: [] } object
-  const collectionsRaw = useMemo(() => collectionsResponse ?? [], [collectionsResponse]);
-  
+  const collectionsRaw = useMemo(
+    () => collectionsResponse ?? [],
+    [collectionsResponse],
+  );
+
   const collections = useMemo(() => {
     return collectionsRaw.map((loan: any) => {
       return {
@@ -264,7 +430,7 @@ export function CollectionsTodayPage() {
         loanId: loan.loanId,
         customerName: loan.customer?.fullName,
         phone: loan.customer?.phone,
-        location: loan.customer?.address || 'N/A',
+        location: loan.customer?.address || "N/A",
         // Today's expected installment only
         todayExpected: loan.todayExpected || 0,
         // Overdue from past days
@@ -276,7 +442,7 @@ export function CollectionsTodayPage() {
         // Whether agent visited (collected anything) today
         visitedToday: loan.visitedToday || false,
         // Mark as collected if nothing remaining for today
-        status: (loan.totalRemaining || 0) <= 0 ? 'collected' : 'pending',
+        status: (loan.totalRemaining || 0) <= 0 ? "collected" : "pending",
         daysOverdue: loan.overdueAmount > 0 ? 1 : 0,
       };
     });
@@ -285,17 +451,18 @@ export function CollectionsTodayPage() {
   const filteredCollections = useMemo(() => {
     if (!searchQuery) return collections;
     const lowerQuery = searchQuery.toLowerCase();
-    return collections.filter((c: any) => 
-      c.customerName?.toLowerCase().includes(lowerQuery) || 
-      c.phone?.includes(lowerQuery)
+    return collections.filter(
+      (c: any) =>
+        c.customerName?.toLowerCase().includes(lowerQuery) ||
+        c.phone?.includes(lowerQuery),
     );
   }, [collections, searchQuery]);
 
   // Sort: pending first, collected at bottom
   const sortedCollections = useMemo(() => {
     return [...filteredCollections].sort((a, b) => {
-      if (a.status === 'collected' && b.status !== 'collected') return 1;
-      if (a.status !== 'collected' && b.status === 'collected') return -1;
+      if (a.status === "collected" && b.status !== "collected") return 1;
+      if (a.status !== "collected" && b.status === "collected") return -1;
       return 0;
     });
   }, [filteredCollections]);
@@ -304,42 +471,69 @@ export function CollectionsTodayPage() {
     return (
       <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center min-h-[50vh]">
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-        {t('collection.loadingRoute')}
+        {t("collection.loadingRoute")}
       </div>
     );
   }
 
-  if (isError) return <div className="space-y-3 p-6" role="alert"><h1>Collections could not be loaded</h1><p>Reconnect or verify your sign-in and try again. Due amounts and customer counts are unavailable, not zero. Saved payments remain on this device.</p><Button onClick={() => void refetch()}>Retry collections</Button></div>;
+  if (isError)
+    return (
+      <div className="space-y-3 p-6" role="alert">
+        <h1>Collections could not be loaded</h1>
+        <p>
+          Reconnect or verify your sign-in and try again. Due amounts and
+          customer counts are unavailable, not zero. Saved payments remain on
+          this device.
+        </p>
+        <Button onClick={() => void refetch()}>Retry collections</Button>
+      </div>
+    );
 
   // Stats — all based on TODAY's data only
   const totalCount = collections.length;
   // "Due" = today's expected installments only (not overdue from past)
-  const totalDueToday = collections.reduce((sum: number, c: any) => sum + (c.todayExpected || 0), 0);
+  const totalDueToday = collections.reduce(
+    (sum: number, c: any) => sum + (c.todayExpected || 0),
+    0,
+  );
   // "Collected" = amount actually collected today
-  const collectedAmount = collections.reduce((sum: number, c: any) => sum + (c.collectedToday || 0), 0);
+  const collectedAmount = collections.reduce(
+    (sum: number, c: any) => sum + (c.collectedToday || 0),
+    0,
+  );
   // "Visited" = customers where agent collected today
   const visitedCount = collections.filter((c: any) => c.visitedToday).length;
   // "Left" = customers NOT visited today
   const leftCount = totalCount - visitedCount;
   // Progress = collected today / today's expected
-  const progressPercent = totalDueToday > 0 ? Math.round((collectedAmount / totalDueToday) * 100) : 0;
+  const progressPercent =
+    totalDueToday > 0 ? Math.round((collectedAmount / totalDueToday) * 100) : 0;
 
   const isToday = selectedDate === businessDay();
-  const dateLabel = isToday ? 'Today' : new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const dateLabel = isToday
+    ? "Today"
+    : new Date(selectedDate + "T00:00:00").toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+      });
 
   return (
     <div className="container mx-auto p-4 max-w-2xl pb-24">
       {/* Header and Summary */}
       <div className="mb-6 space-y-4">
-        {user?.userType === 'staff' && user.role === 'agent' && <Link to="/offline-collections" className="text-primary underline">Prepare or open offline assigned collections</Link>}
+        {user?.userType === "staff" && user.role === "agent" && (
+          <Link to="/offline-collections" className="text-primary underline">
+            Prepare or open offline assigned collections
+          </Link>
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center">
-            {t('collection.title')}
+            {t("collection.title")}
           </h1>
           <div className="flex items-center relative max-w-xs">
             <Calendar className="absolute left-3 w-4 h-4 text-muted-foreground" />
-            <Input 
-              type="date" 
+            <Input
+              type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               className="pl-9 h-10 w-full sm:w-[160px] bg-card/50"
@@ -352,57 +546,126 @@ export function CollectionsTodayPage() {
             <span className="text-sm text-amber-600 dark:text-amber-400">
               {pendingCount} collection(s) pending sync
             </span>
-            <Button size="sm" variant="outline" disabled={isSyncing || !owner} onClick={async () => {
-              if (!owner) return;
-              setIsSyncing(true);
-              try {
-                const result = await processSyncQueue(owner);
-                if (result.synced > 0 || Object.keys(result.acknowledged).length > 0) {
-                  await queryClient.invalidateQueries({ queryKey: ['collections'] });
-                  await queryClient.invalidateQueries({ queryKey: ['loans'] });
-                  await queryClient.invalidateQueries({ queryKey: ['reports'] });
-                  toast.success(result.synced > 0 ? `Synced ${result.synced} collection(s)` : 'Payment confirmed. Photo delivery still needs retry.');
-                } else toast.info('No collections synced. Saved entries remain on this device; check the messages below.');
-              } catch (error: unknown) {
-                toast.error(error instanceof Error ? error.message : 'Sync failed. Your saved collections remain on this device.');
-              } finally { setIsSyncing(false); }
-            }}>Sync Now</Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={isSyncing || !owner}
+              onClick={async () => {
+                if (!owner) return;
+                setIsSyncing(true);
+                try {
+                  const result = await processSyncQueue(owner);
+                  if (
+                    result.synced > 0 ||
+                    Object.keys(result.acknowledged).length > 0
+                  ) {
+                    await queryClient.invalidateQueries({
+                      queryKey: ["collections"],
+                    });
+                    await queryClient.invalidateQueries({
+                      queryKey: ["loans"],
+                    });
+                    await queryClient.invalidateQueries({
+                      queryKey: ["reports"],
+                    });
+                    toast.success(
+                      result.synced > 0
+                        ? `Synced ${result.synced} collection(s)`
+                        : "Payment confirmed. Photo delivery still needs retry.",
+                    );
+                  } else
+                    toast.info(
+                      "No collections synced. Saved entries remain on this device; check the messages below.",
+                    );
+                } catch (error: unknown) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : "Sync failed. Your saved collections remain on this device.",
+                  );
+                } finally {
+                  setIsSyncing(false);
+                }
+              }}
+            >
+              Sync Now
+            </Button>
           </div>
         )}
-        {queueError && <p role="alert" className="text-sm text-destructive">{queueError}</p>}
-        {legacyCount > 0 && <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">Older saved collections need account verification before they can sync. Contact your administrator and do not clear this device’s browser data.</p>}
-        {pendingCollections.filter(entry => entry.lastError).map(entry => (
-          <p key={entry.clientGeneratedId} role="alert" className="text-sm text-amber-600 dark:text-amber-400">{entry.paymentAcknowledgement ? 'Confirmed payment; photo pending' : 'Saved collection'} {entry.clientGeneratedId.slice(0, 8)}: {entry.lastError}</p>
-        ))}
+        {queueError && (
+          <p role="alert" className="text-sm text-destructive">
+            {queueError}
+          </p>
+        )}
+        {legacyCount > 0 && (
+          <p
+            role="alert"
+            className="text-sm text-amber-600 dark:text-amber-400"
+          >
+            Older saved collections need account verification before they can
+            sync. Contact your administrator and do not clear this device’s
+            browser data.
+          </p>
+        )}
+        {pendingCollections
+          .filter((entry) => entry.lastError)
+          .map((entry) => (
+            <p
+              key={entry.clientGeneratedId}
+              role="alert"
+              className="text-sm text-amber-600 dark:text-amber-400"
+            >
+              {entry.paymentAcknowledgement
+                ? "Confirmed payment; photo pending"
+                : "Saved collection"}{" "}
+              {entry.clientGeneratedId.slice(0, 8)}: {entry.lastError}
+            </p>
+          ))}
 
         {/* Stats Grid — Option C */}
         <div className="grid grid-cols-4 gap-2">
           <Card className="bg-card/60 border-border">
             <CardContent className="p-3 text-center">
               <IndianRupee className="w-5 h-5 mx-auto mb-1 text-blue-500" />
-              <p className="text-xs text-muted-foreground mb-0.5">{t('collection.due')}</p>
-              <p className="text-sm font-bold text-foreground">₹{Math.round(totalDueToday).toLocaleString('en-IN')}</p>
+              <p className="text-xs text-muted-foreground mb-0.5">
+                {t("collection.due")}
+              </p>
+              <p className="text-sm font-bold text-foreground">
+                ₹{Math.round(totalDueToday).toLocaleString("en-IN")}
+              </p>
             </CardContent>
           </Card>
           <Card className="bg-card/60 border-border">
             <CardContent className="p-3 text-center">
               <Check className="w-5 h-5 mx-auto mb-1 text-emerald-500" />
-              <p className="text-xs text-muted-foreground mb-0.5">{t('collection.collectedCaps')}</p>
-              <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{Math.round(collectedAmount).toLocaleString('en-IN')}</p>
+              <p className="text-xs text-muted-foreground mb-0.5">
+                {t("collection.collectedCaps")}
+              </p>
+              <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                ₹{Math.round(collectedAmount).toLocaleString("en-IN")}
+              </p>
             </CardContent>
           </Card>
           <Card className="bg-card/60 border-border">
             <CardContent className="p-3 text-center">
               <User className="w-5 h-5 mx-auto mb-1 text-violet-500" />
-              <p className="text-xs text-muted-foreground mb-0.5">{t('collection.visited')}</p>
-              <p className="text-sm font-bold text-foreground">{visitedCount}/{totalCount}</p>
+              <p className="text-xs text-muted-foreground mb-0.5">
+                {t("collection.visited")}
+              </p>
+              <p className="text-sm font-bold text-foreground">
+                {visitedCount}/{totalCount}
+              </p>
             </CardContent>
           </Card>
           <Card className="bg-card/60 border-border">
             <CardContent className="p-3 text-center">
               <ListX className="w-5 h-5 mx-auto mb-1 text-amber-500" />
-              <p className="text-xs text-muted-foreground mb-0.5">{t('collection.left')}</p>
-              <p className="text-sm font-bold text-amber-600 dark:text-amber-400">{leftCount}</p>
+              <p className="text-xs text-muted-foreground mb-0.5">
+                {t("collection.left")}
+              </p>
+              <p className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                {leftCount}
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -410,11 +673,15 @@ export function CollectionsTodayPage() {
         {/* Progress Bar */}
         <div className="px-1">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-muted-foreground">{dateLabel}'s {t('collection.progress')}</span>
-            <span className="text-xs font-semibold text-primary">{progressPercent}%</span>
+            <span className="text-xs text-muted-foreground">
+              {dateLabel}'s {t("collection.progress")}
+            </span>
+            <span className="text-xs font-semibold text-primary">
+              {progressPercent}%
+            </span>
           </div>
           <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-            <div 
+            <div
               className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
@@ -424,9 +691,9 @@ export function CollectionsTodayPage() {
         {/* Search */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input 
-            type="text" 
-            placeholder={t('collection.searchPlaceholder')}
+          <Input
+            type="text"
+            placeholder={t("collection.searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10 h-12 text-base rounded-full bg-card/50 backdrop-blur-sm border-border shadow-sm"
@@ -438,20 +705,45 @@ export function CollectionsTodayPage() {
       {collections.length === 0 ? (
         <EmptyState
           icon={ListX}
-          title={t('collection.noCollections')}
+          title={t("collection.noCollections")}
           description="No unpaid installments are due on or before this date in your permitted loan scope. An active loan may have its first installment later. Agents see only their assigned loans. Check the loan's repayment schedule and assignment."
         />
       ) : sortedCollections.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground bg-card/20 rounded-lg border border-border">
-          {t('collection.noCustomersFound', { query: searchQuery })}
+          {t("collection.noCustomersFound", { query: searchQuery })}
         </div>
       ) : (
         <div className="space-y-4">
           {sortedCollections.map((item: any) => (
-            <CollectionCard key={item.id} item={item} isAccountant={isAccountant} pendingAmount={pendingCollections.filter(entry => entry.loanId === item.loanId && !entry.paymentAcknowledgement).reduce((sum, entry) => sum + entry.amount, 0)} pendingEvidenceAmount={pendingCollections.filter(entry => entry.loanId === item.loanId && entry.paymentAcknowledgement).reduce((sum, entry) => sum + entry.amount, 0)} queueUnavailable={!!queueError || queueLoading} />
+            <CollectionCard
+              key={item.id}
+              item={item}
+              isAccountant={isAccountant}
+              pendingAmount={pendingCollections
+                .filter(
+                  (entry) =>
+                    entry.loanId === item.loanId &&
+                    !entry.paymentAcknowledgement,
+                )
+                .reduce((sum, entry) => sum + entry.amount, 0)}
+              pendingEvidenceAmount={pendingCollections
+                .filter(
+                  (entry) =>
+                    entry.loanId === item.loanId &&
+                    entry.paymentAcknowledgement,
+                )
+                .reduce((sum, entry) => sum + entry.amount, 0)}
+              queueUnavailable={!!queueError || queueLoading}
+              onReceipt={setReceipt}
+            />
           ))}
         </div>
       )}
+      <ReceiptModal
+        open={!!receipt}
+        collection={receipt}
+        onClose={() => setReceipt(null)}
+      />
     </div>
   );
 }

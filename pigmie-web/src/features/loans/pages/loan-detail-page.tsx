@@ -117,10 +117,12 @@ export const LoanDetailPage: React.FC = () => {
             <Button
               onClick={() => {
                 const latestCol = loan.collections?.[0];
+                if (!latestCol) return;
                 setSelectedReceipt({
-                  id: latestCol?.id || loan.id,
-                  amount: latestCol ? Number(latestCol.amount) : (loan.nextPaymentAmount || loan.principalAmount || 0),
-                  collectionDate: latestCol?.collectionDate || latestCol?.collectedAt || new Date().toISOString(),
+                  id: latestCol.id,
+                  state: latestCol.status === 'reversed' ? 'reversed' : 'confirmed',
+                  amount: Number(latestCol.amount),
+                  collectionDate: latestCol.collectionDate || latestCol.collectedAt || '',
                   collectionMethod: latestCol?.collectionMethod || 'cash',
                   customerName: loan.customer?.fullName || loan.customerId,
                   customerPhone: loan.customer?.phone || loan.customer?.phoneNumber,
@@ -130,6 +132,7 @@ export const LoanDetailPage: React.FC = () => {
                 });
                 setReceiptModalOpen(true);
               }}
+              disabled={!loan.collections?.length}
               className="bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 gap-2"
             >
               <Receipt className="h-4 w-4" />
@@ -399,8 +402,9 @@ export const LoanDetailPage: React.FC = () => {
                                 onClick={() => {
                                   setSelectedReceipt({
                                     id: col.id,
+                                    state: col.status === 'reversed' ? 'reversed' : 'confirmed',
                                     amount: Number(col.amount),
-                                    collectionDate: col.collectionDate || col.collectedAt || new Date().toISOString(),
+                                    collectionDate: col.collectionDate || col.collectedAt || '',
                                     collectionMethod: col.collectionMethod || 'cash',
                                     customerName: loan.customer?.fullName || loan.customerId,
                                     customerPhone: loan.customer?.phone || loan.customer?.phoneNumber,

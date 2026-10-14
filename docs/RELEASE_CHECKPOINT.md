@@ -2,6 +2,12 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Fast recording, truthful receipts and bounded staging invitations — latest continuation
+
+Cash entry now avoids automatic GPS delay and keeps evidence optional. Saved payments open clearly provisional acknowledgements; confirmed receipts retain exact original server references and remain visible after the due row disappears. English/Hindi receipt labels/help, Indian dates, reopenable own offline acknowledgements, reversed-record warnings and exact server PDF fields are implemented. No-payment loans and missing balances cannot become fabricated receipts. Existing payment/outbox IDs, assignments and server MFA checks are preserved.
+
+Backend **612 tests / 48 suites**, web **136 tests / 16 files**, **19 secret/staging tests**, builds/lint, live provisioning/journal with mocked delivery, desktop fast/field/restart/account/expiry/storage checks passed. See [recording and activation evidence](FAST_COLLECTION_WORKFLOW.md). Staging invitation support is now a controlled opt-in requiring provider verification and up to five exact approved mailboxes; current settings remain disabled. Real mailbox/provider sender/redirect verification and recipient activation await user/operator information and access; no emails or provider-setting changes occurred. Field timing/language comprehension, wider translated recovery errors, physical-device and other release gates remain open. Native stays deferred.
+
 ## Controlled existing-staff account setup — latest continuation
 
 Staff creation now saves the account without sending email before commit. Administrator Account Setup reviews and reuses that exact active staff/provider identity, with current tenant/actor/MFA checks, ownership/bans, explicit environment delivery gating, a fifteen-minute retry cooldown and bounded provider-owned attempt tracking. Interrupted/ambiguous outcomes remain visible and block another send pending review. Confirmation, requested email and usable password/MFA access are distinct; expired account links/sessions have visible recovery guidance.

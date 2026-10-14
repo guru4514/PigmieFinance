@@ -14,6 +14,7 @@ import { QueryStaffDto } from './dto/query-staff.dto';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { provisioningLockKey } from '../../common/utils/provisioning-lock.util';
+import { staffInvitationDeliveryEnabled } from './staff-invitation-policy';
 
 export const publicStaffSelect = {
   id: true,
@@ -363,9 +364,7 @@ export class StaffService {
         const retryAt = last
           ? new Date(Date.parse(last.at) + 15 * 60_000).toISOString()
           : null;
-        const enabled =
-          process.env.APP_ENV !== 'staging' &&
-          process.env.STAFF_INVITATIONS_ENABLED === 'true';
+        const enabled = staffInvitationDeliveryEnabled(staff.email);
         const view = () => ({
           emailConfirmed: confirmed,
           status: last?.status ?? 'not_sent',

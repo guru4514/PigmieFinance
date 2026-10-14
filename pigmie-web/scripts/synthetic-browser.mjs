@@ -78,6 +78,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     assert.ok(checked.startsWith(realpathSync(recovery) + sep));
     rmSync(checked, { recursive: true, force: true });
   };
+  let startupPhase = 'build';
   try {
     const env = {};
     for (const key of ["PATH", "Path", "SystemRoot", "TEMP", "TMP"])
@@ -94,6 +95,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
       { cwd: root, env, stdio: "pipe", timeout: 120000, windowsHide: true },
     );
     const origin = `http://127.0.0.1:${port}`;
+    startupPhase = 'preview startup';
     server = spawn(
       process.execPath,
       [
@@ -119,6 +121,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
       "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
     ].find(existsSync);
     assert.ok(executable, "Desktop Chromium required");
+    startupPhase = 'Chromium startup';
     browser = spawn(
       executable,
       [
@@ -138,6 +141,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     const targets = await (
       await fetch(`http://127.0.0.1:${debugPort}/json/list`)
     ).json();
+    startupPhase = 'debugger connection';
     socket = new WebSocket(
       targets.find((target) => target.type === "page").webSocketDebuggerUrl,
     );
@@ -173,6 +177,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
         });
     });
     await call("Network.enable");
+    startupPhase = 'initial browser page';
     // API interception is distinct from the existing service-worker recovery test.
     await call("Network.setBypassServiceWorker", { bypass: true });
     await call("Fetch.enable", {
@@ -270,6 +275,6 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     };
   } catch (error) {
     await stop();
-    throw error;
+    throw new Error(`Synthetic browser setup failed during ${startupPhase}`, { cause: error });
   }
 }

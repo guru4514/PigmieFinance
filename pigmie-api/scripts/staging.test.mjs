@@ -206,3 +206,15 @@ test('legacy service JWT must name this project and service role', () => {
     }),
   );
 });
+
+test('staging account email requires verification and exact bounded recipients', () => {
+  const approved = { ...config(), STAFF_INVITATIONS_ENABLED: 'true', STAGING_EMAIL_PROVIDER_VERIFIED: 'true', STAGING_STAFF_INVITATION_RECIPIENTS: 'approved@example.test' };
+  assert.equal(validateStaging(approved).STAFF_INVITATIONS_ENABLED, 'true');
+  for (const override of [{ STAGING_EMAIL_PROVIDER_VERIFIED: 'false' }, { STAGING_STAFF_INVITATION_RECIPIENTS: '*' }, { STAGING_STAFF_INVITATION_RECIPIENTS: '' }, { STAFF_INVITATIONS_ENABLED: 'yes' }]) assert.throws(() => validateStaging({ ...approved, ...override }));
+  const valid = validateStaging({ ...approved, RUNTIME_DATABASE_URL: restricted });
+  const api = stagingProcessEnvironment(valid, 'start');
+  assert.equal(api.STAGING_STAFF_INVITATION_RECIPIENTS, 'approved@example.test');
+  const browser = stagingProcessEnvironment(valid, 'web');
+  assert.equal(browser.STAGING_STAFF_INVITATION_RECIPIENTS, undefined);
+  assert.equal(browser.STAFF_INVITATIONS_ENABLED, undefined);
+});

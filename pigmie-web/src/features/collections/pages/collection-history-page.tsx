@@ -54,13 +54,14 @@ export function CollectionHistoryPage() {
   const openReceipt = (col: any) => {
     setSelectedReceipt({
       id: col.id,
-      amount: col.amount,
-      collectionDate: col.collectionDate || col.collectedAt || new Date().toISOString(),
+      amount: Number(col.amount),
+      state: col.status === 'reversed' ? 'reversed' : 'confirmed',
+      collectionDate: col.collectionDate || col.collectedAt || '',
       collectionMethod: col.collectionMethod || 'cash',
       customerName: col.customer?.fullName || 'Unknown',
       customerPhone: '',
       loanId: col.loanId,
-      outstandingBalance: 0,
+
       receiptNumber: col.receiptNumber
     });
   };

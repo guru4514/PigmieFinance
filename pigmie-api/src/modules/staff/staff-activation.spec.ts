@@ -75,6 +75,8 @@ function harness() {
 describe('Existing staff activation', () => {
   const original = { ...process.env };
   beforeEach(() => {
+    delete process.env.STAGING_EMAIL_PROVIDER_VERIFIED;
+    delete process.env.STAGING_STAFF_INVITATION_RECIPIENTS;
     process.env.SUPABASE_URL = 'https://example.test';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'synthetic';
     process.env.APP_ENV = 'test';
@@ -96,6 +98,16 @@ describe('Existing staff activation', () => {
     expect(status).not.toHaveProperty('email');
     expect(updateUserById).not.toHaveBeenCalled();
     expect(inviteUserByEmail).not.toHaveBeenCalled();
+  });
+  it('permits explicit approved staging delivery for only the saved recipient', async () => {
+    const { service, identity } = harness();
+    process.env.APP_ENV = 'staging';
+    process.env.STAGING_EMAIL_PROVIDER_VERIFIED = 'true';
+    process.env.STAGING_STAFF_INVITATION_RECIPIENTS = identity.email;
+    expect(
+      await service.accountSetup('org', 'staff', 'admin', true),
+    ).toMatchObject({ status: 'requested' });
+    expect(inviteUserByEmail).toHaveBeenCalledTimes(1);
   });
   it.each(['staging', 'disabled'])(
     'suppresses %s delivery even for a direct request',

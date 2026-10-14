@@ -132,6 +132,8 @@ try {
   await until(async () => (await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'), 'Assigned snapshot did not load offline');
   await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Save provisional cash payment').click()");
   await until(async () => (await evaluate('document.body.innerText')).includes('Provisional payment ₹25.25'), 'Provisional payment was not shown');
+  await until(async () => (await evaluate('document.body.innerText')).includes('Saved on this device — provisional'), 'New offline acknowledgement did not open');
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Close').click()");
   await setAccount(accountB); await call('Page.reload');
   await until(async () => (await evaluate('document.body.innerText')).includes('Not ready for offline recording'), 'Different account did not lose readiness');
   assert(!(await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'));
@@ -143,6 +145,10 @@ try {
   await call('Page.navigate', { url: `${origin}/offline-collections` });
   await until(async () => (await evaluate('document.body.innerText')).includes('Provisional payment ₹25.25'), 'New collection did not survive browser restart');
   assert((await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'));
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'View saved acknowledgement').click()");
+  await until(async () => (await evaluate('document.body.innerText')).includes('Original local payment reference'), 'Restarted payment acknowledgement could not be reopened');
+  assert(await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.includes('Share via WhatsApp')).disabled"));
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Close').click()");
   await call('Page.navigate', { url: `${origin}/app/dashboard` }); await recoveryCount(2);
   console.log('PASS: full browser-process restart offline preserves prepared assigned data and both queued collections');
   phase = 'expired offline session';

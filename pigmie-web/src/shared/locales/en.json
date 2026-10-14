@@ -226,5 +226,43 @@
     "reports": "Reports",
     "auditLogs": "Audit Logs",
     "settings": "Settings"
+  },
+  "receipt": {
+    "provisionalTitle": "Saved on this device — provisional",
+    "confirmedTitle": "Server-confirmed payment receipt",
+    "provisionalHelp": "This payment is saved locally. It is not a confirmed receipt. Sync it before recording this payment again.",
+    "confirmedHelp": "The server has confirmed this payment. This does not confirm delivery of optional evidence or cash handover.",
+    "date": "Collection date (India)",
+    "localReference": "Original local payment reference",
+    "receiptNumber": "Server receipt number",
+    "paymentReference": "Server payment reference",
+    "customer": "Customer",
+    "phone": "Phone",
+    "loan": "Loan reference",
+    "amount": "Amount recorded",
+    "method": "Method",
+    "balanceHelp": "Current outstanding balance: open the loan details.",
+    "balance": "Outstanding at receipt",
+    "share": "Share via WhatsApp",
+    "print": "Print",
+    "close": "Close",
+    "unknownCustomer": "See loan details",
+    "reversedTitle": "Reversed payment record",
+    "reversedHelp": "This payment was reversed. This record is not proof of an active payment."
+  },
+  "recordHelp": {
+    "amountError": "Enter a positive amount with at most two decimal places.",
+    "optional": "Photo, location and note are optional. Capture them only when needed.",
+    "locationFailed": "Location could not be captured. You can continue without it.",
+    "locationOk": "Location captured",
+    "photoOk": "Photo selected",
+    "saveFailed": "Could not save. Reconnect and check saved payments before retrying.",
+    "pending": "Saved on this device; pending confirmation. Do not record this payment again.",
+    "confirmed": "Payment confirmed by the server.",
+    "alreadySaved": "A payment for this loan is already saved. Synchronize its payment and evidence before recording another.",
+    "savedReceipt": "View saved acknowledgement",
+    "dueAmount": "Use due amount",
+    "photo": "Optional photo",
+    "location": "Capture optional location"
   }
 }

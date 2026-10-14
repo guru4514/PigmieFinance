@@ -16,9 +16,19 @@ const allowed = [
   'PII_ENCRYPTION_KEY',
   'CORS_ORIGIN',
   'PORT',
+  'STAFF_INVITATIONS_ENABLED',
+  'STAGING_EMAIL_PROVIDER_VERIFIED',
+  'STAGING_STAFF_INVITATION_RECIPIENTS',
 ];
 
 export function validateStaging(config, runtime = {}) {
+  for (const key of ['STAFF_INVITATIONS_ENABLED', 'STAGING_EMAIL_PROVIDER_VERIFIED']) {
+    if (config[key] !== undefined && !['true', 'false'].includes(config[key])) throw new Error('Staging email gates must be explicit booleans.');
+  }
+  if (config.STAFF_INVITATIONS_ENABLED === 'true') {
+    const recipients = (config.STAGING_STAFF_INVITATION_RECIPIENTS ?? '').split(',').map(value => value.trim());
+    if (config.STAGING_EMAIL_PROVIDER_VERIFIED !== 'true' || recipients.length > 5 || recipients.some(value => !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(value))) throw new Error('Staging account email requires provider verification and one to five approved mailboxes.');
+  }
   const ref = config.STAGING_PROJECT_REF;
   let runtimeRef;
   try {
@@ -197,6 +207,9 @@ export function stagingProcessEnvironment(
           'PII_ENCRYPTION_KEY',
           'CORS_ORIGIN',
           'PORT',
+          'STAFF_INVITATIONS_ENABLED',
+          'STAGING_EMAIL_PROVIDER_VERIFIED',
+          'STAGING_STAFF_INVITATION_RECIPIENTS',
         ].map((key) => [key, validated[key]]),
       ),
       NODE_ENV: 'production',

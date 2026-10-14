@@ -17,8 +17,18 @@ import {
 } from "@/shared/lib/offline-queue";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
+import {
+  ReceiptModal,
+  type ReceiptCollection,
+} from "../components/receipt-modal";
+import { useTranslation } from "react-i18next";
 
 export function OfflineWorkspacePage() {
+  const { t } = useTranslation();
+  const [receipt, setReceipt] = useState<{
+    account: string;
+    value: ReceiptCollection;
+  }>();
   const { session, isMfaVerified } = useAuth();
   const [state, setState] = useState<{
     account: string;
@@ -138,7 +148,11 @@ export function OfflineWorkspacePage() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-6">
       <h1 className="text-2xl font-semibold">Offline assigned collections</h1>
-      <p role="status">{online ? 'Connected: record payments in the connected workspace. Prepared offline capture becomes available when disconnected.' : 'Offline: each saved payment is provisional until the server confirms it.'}</p>
+      <p role="status">
+        {online
+          ? "Connected: record payments in the connected workspace. Prepared offline capture becomes available when disconnected."
+          : "Offline: each saved payment is provisional until the server confirms it."}
+      </p>
       <Link className="text-primary underline" to="/app/collections/today">
         Connected workspace and account recovery
       </Link>
@@ -217,16 +231,29 @@ export function OfflineWorkspacePage() {
                 const amount = Number(
                   new FormData(event.currentTarget).get("amount"),
                 );
-                void run(() =>
-                  recordOfflineCollection({
+                void run(async () => {
+                  const payment = {
                     clientGeneratedId: crypto.randomUUID(),
                     loanId: loan.loanId,
                     amount,
                     collectionDate: current.snapshot!.date,
                     collectedAt: new Date().toISOString(),
-                    collectionMethod: "cash",
-                  }),
-                );
+                    collectionMethod: "cash" as const,
+                  };
+                  await recordOfflineCollection(payment);
+                  setReceipt({
+                    account: session!.user.id,
+                    value: {
+                      id: payment.clientGeneratedId,
+                      state: "provisional",
+                      amount: payment.amount,
+                      collectionDate: payment.collectionDate,
+                      collectionMethod: "cash",
+                      customerName: loan.customerName,
+                      loanId: loan.loanId,
+                    },
+                  });
+                });
               }}
             >
               <p>
@@ -251,10 +278,55 @@ export function OfflineWorkspacePage() {
               >
                 Save provisional cash payment
               </Button>
+              {current.pending
+                .filter((item) => item.loanId === loan.loanId)
+                .map((item) => (
+                  <Button
+                    key={item.clientGeneratedId}
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setReceipt({
+                        account: session!.user.id,
+                        value: {
+                          id:
+                            item.paymentAcknowledgement?.collection.id ??
+                            item.clientGeneratedId,
+                          state: item.paymentAcknowledgement
+                            ? "confirmed"
+                            : "provisional",
+                          receiptNumber:
+                            item.paymentAcknowledgement?.collection
+                              .receiptNumber ?? undefined,
+                          amount: item.amount,
+                          collectionDate: item.collectionDate,
+                          collectionMethod: item.collectionMethod,
+                          customerName: loan.customerName,
+                          loanId: loan.loanId,
+                        },
+                      })
+                    }
+                  >
+                    {t("recordHelp.savedReceipt")}
+                  </Button>
+                ))}
             </form>
           ))}
         </>
       )}
+      <ReceiptModal
+        open={
+          !!current?.snapshot &&
+          !!receipt &&
+          receipt.account === session?.user.id
+        }
+        collection={
+          current?.snapshot && receipt && receipt.account === session?.user.id
+            ? receipt.value
+            : null
+        }
+        onClose={() => setReceipt(undefined)}
+      />
     </main>
   );
 }
