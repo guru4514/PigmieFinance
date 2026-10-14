@@ -59,7 +59,6 @@ export class CollectionsService {
       // Build loan filter
       const loanWhere: Prisma.LoanWhereInput = {
         organizationId,
-        status: { in: ['active', 'defaulted'] },
       };
       if (user.role === 'agent') {
         loanWhere.assignedAgentId = user.id;
@@ -67,16 +66,28 @@ export class CollectionsService {
         loanWhere.customer = { branchId: user.branchId };
       }
 
-      // Find all active loans that have ANY schedule due on or before target date
+      const paymentWhere: Prisma.CollectionWhereInput = {
+        collectionDate: todayDate,
+        status: { in: ['recorded', 'verified'] },
+        ...(user.role === 'agent' ? { collectedById: user.id } : {}),
+      };
+      // Keep same-day payments visible after the last due is paid or the loan closes.
+      // Both paths retain the exact current tenant/assignment/branch scope.
       const loans = await tx.loan.findMany({
         where: {
           ...loanWhere,
-          schedule: {
-            some: {
-              dueDate: { lte: todayDate },
-              status: { in: ['pending', 'partially_paid', 'overdue'] },
+          OR: [
+            {
+              status: { in: ['active', 'defaulted'] },
+              schedule: {
+                some: {
+                  dueDate: { lte: todayDate },
+                  status: { in: ['pending', 'partially_paid', 'overdue'] },
+                },
+              },
             },
-          },
+            { collections: { some: paymentWhere } },
+          ],
         },
         include: {
           customer: {
@@ -89,13 +100,7 @@ export class CollectionsService {
             },
             orderBy: { installmentNumber: 'asc' },
           },
-          // Get collections made specifically on the target date
-          collections: {
-            where: {
-              collectionDate: todayDate, // Exact date match for @db.Date
-              status: { in: ['recorded', 'verified'] },
-            },
-          },
+          collections: { where: paymentWhere },
         },
       });
 
@@ -131,10 +136,9 @@ export class CollectionsService {
         );
 
         // Amount actually collected TODAY for this loan
-        const collectedToday = loan.collections.reduce(
-          (sum, c) => sum + c.amount.toNumber(),
-          0,
-        );
+        const collectedToday = loan.collections
+          .reduce((sum, c) => sum.plus(c.amount), new Prisma.Decimal(0))
+          .toNumber();
 
         // Visited = any collection was made today
         const visitedToday = loan.collections.length > 0;

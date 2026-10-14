@@ -38,3 +38,15 @@ Before enabling delivery, the operator must verify the sender/SMTP and the exact
 The browser harness was corrected for a test port/startup condition, required nullable branch field, exact borrower heading selection and waiting for queue readiness. Product account/queue guards were not weakened to accommodate fixtures. Normal staging assets are restored and inspected after synthetic builds; source/index scans precede the exact local commit.
 
 Remaining acceptance: approved mailbox/provider configuration and actual recipient activation, physical-device/power-loss/eviction checks, observed field task timing and language comprehension, wider translated recovery/errors and independent SQL delivery monitoring/operator reconciliation. Backlog 15 has a verified recording/receipt increment; human/device/pilot acceptance and the larger plan are not marked complete. Native remains deferred.
+
+## Daily collection reporting correction — design
+
+1. Access: existing scoped staff authentication/MFA/current guards remain.
+2. Modification: read-only route membership and displayed counters/date guidance; no payment edits.
+3. Forgery: selected date remains controller-validated; payment date stays actual Indian business day.
+4. Malicious client: server applies tenant, assigned-agent and manager branch predicates to both unpaid and completed-payment rows.
+5. Database: existing tenant transactions, no new grants/schema.
+6. Secrets: no credentials or customer identifiers in tracked evidence.
+7. Expiry: normal server session/revocation checks unchanged; pending offline amounts remain explicitly provisional.
+8. Concurrency: confirmed mutation invalidation remains; completed loans no longer disappear from same-day counters. Reassignment still limits agent scope.
+9. Failure: errors remain unavailable rather than zero; reversed payments excluded. Date-specific confirmed amounts do not claim future-day collections. Visited denotes a recorded payment, not GPS proof or complete repayment.

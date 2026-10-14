@@ -505,9 +505,9 @@ export function CollectionsTodayPage() {
   const visitedCount = collections.filter((c: any) => c.visitedToday).length;
   // "Left" = customers NOT visited today
   const leftCount = totalCount - visitedCount;
-  // Progress = collected today / today's expected
-  const progressPercent =
-    totalDueToday > 0 ? Math.round((collectedAmount / totalDueToday) * 100) : 0;
+  // Payment coverage is independent of outstanding amounts and partial repayments.
+  const progressPercent = totalCount > 0
+    ? Math.round((visitedCount / totalCount) * 100) : 0;
 
   const isToday = selectedDate === businessDay();
   const dateLabel = isToday
@@ -622,6 +622,11 @@ export function CollectionsTodayPage() {
             </p>
           ))}
 
+        <p className="text-sm text-muted-foreground">
+          Totals use the selected date. Visited means a recorded payment; a partial
+          payment can still leave an amount due. Left means no recorded payment.
+          {!isToday && <> New payments are recorded for {businessDay()}, not the selected date.</>}
+        </p>
         {/* Stats Grid — Option C */}
         <div className="grid grid-cols-4 gap-2">
           <Card className="bg-card/60 border-border">
@@ -631,7 +636,7 @@ export function CollectionsTodayPage() {
                 {t("collection.due")}
               </p>
               <p className="text-sm font-bold text-foreground">
-                ₹{Math.round(totalDueToday).toLocaleString("en-IN")}
+                ₹{totalDueToday.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </CardContent>
           </Card>
@@ -642,7 +647,7 @@ export function CollectionsTodayPage() {
                 {t("collection.collectedCaps")}
               </p>
               <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                ₹{Math.round(collectedAmount).toLocaleString("en-IN")}
+                ₹{collectedAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </CardContent>
           </Card>
@@ -674,7 +679,7 @@ export function CollectionsTodayPage() {
         <div className="px-1">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-muted-foreground">
-              {dateLabel}'s {t("collection.progress")}
+              {dateLabel}: loans with a recorded payment
             </span>
             <span className="text-xs font-semibold text-primary">
               {progressPercent}%
@@ -706,7 +711,7 @@ export function CollectionsTodayPage() {
         <EmptyState
           icon={ListX}
           title={t("collection.noCollections")}
-          description="No unpaid installments are due on or before this date in your permitted loan scope. An active loan may have its first installment later. Agents see only their assigned loans. Check the loan's repayment schedule and assignment."
+          description="No unpaid installments or recorded payments are available for this date in your permitted loan scope. An active loan may have its first installment later. Agents see only their assigned loans. Check the loan's repayment schedule and assignment."
         />
       ) : sortedCollections.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground bg-card/20 rounded-lg border border-border">
