@@ -4,6 +4,8 @@ The application is not yet approved for release. Continue web stabilization befo
 
 ## Operator account setup — 15 October
 
+Actual provider-dashboard inspection found custom SMTP disabled, a port-3000 Site URL and no redirect entries. The staging Site URL and exact password-setup redirect are now saved/verified for port 5174. SMTP remains unconfigured; its unsaved setup draft is open for direct user credential entry. No invitation, confirmation override or delivery-flag change occurred. A browser dashboard session is available for this follow-up, superseding the earlier absence of management access; do not collect or expose its credentials.
+
 A user-approved alias was provisioned as one active Test Agent in the requested staging organization using the existing service and validated restricted runtime. Independent identity/tenant/uniqueness and preservation of both original accounts were verified; operator provenance was audited. This is a saved staff account, not completed sign-in activation: confirmation is pending, invitation delivery remains disabled and no branch/loan was assigned. No credentials or personal identifiers enter this checkpoint. Provider sender/redirect and recipient password/MFA acceptance remain open; no application-code or financial-data changes occurred in this operation.
 
 ## Fast recording, truthful receipts and bounded staging invitations — latest continuation
