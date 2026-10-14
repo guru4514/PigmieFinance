@@ -2,11 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { getCollectionOwner, submitCollection, type CollectionInput } from '@/shared/lib/offline-queue';
+import { dueCollectionsSchema } from '../lib/due-contract';
 
 export function useDueToday(date?: string) {
   return useQuery({
     queryKey: ['collections', 'due-today', date],
-    queryFn: () => apiClient.get('/collections/due-today', { params: date ? { date } : undefined }).then(r => r.data),
+    queryFn: () => apiClient.get('/collections/due-today', { params: date ? { date } : undefined }).then(r => dueCollectionsSchema.parse(r.data)),
   });
 }
 

@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/shared/components/ui/input';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/shared/hooks/use-auth';
+import { useBranches } from '@/features/branches/hooks/use-branches';
 
 const roleIcons: Record<string, React.ElementType> = {
   org_admin: Shield,
@@ -39,6 +40,8 @@ function StaffRowActions({ member }: { member: StaffMember }) {
   const { t } = useTranslation();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
+  const { data: branches = [], isLoading: branchesLoading, isError: branchesFailed } = useBranches();
+  const [selectedBranch, setSelectedBranch] = useState(member.branchId ?? 'none');
   
   const [isEditRoleOpen, setIsEditRoleOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState<StaffRole>(member.role);
@@ -47,26 +50,25 @@ function StaffRowActions({ member }: { member: StaffMember }) {
   const [profileForm, setProfileForm] = useState({ fullName: member.fullName, email: member.email || '' });
 
   const handleUpdateProfile = () => {
-    updateStaff.mutate({ id: member.id, data: { fullName: profileForm.fullName, email: profileForm.email } }, {
+    updateStaff.mutate({ id: member.id, data: { fullName: profileForm.fullName, branchId: selectedBranch === 'none' ? null : selectedBranch } }, {
       onSuccess: () => setIsEditProfileOpen(false)
     });
   };
 
   const handleDeactivate = () => {
     if (confirm(`Are you sure you want to deactivate ${member.fullName}?`)) {
-      updateStaff.mutate({ id: member.id, data: { status: 'inactive', isActive: false } as any });
+      updateStaff.mutate({ id: member.id, data: { isActive: false } });
     }
   };
 
   const handleDelete = () => {
-    if (confirm(`Are you sure you want to delete ${member.fullName}? This cannot be undone.`)) {
+    if (confirm(`Remove access for ${member.fullName}? The staff record and its history will be retained.`)) {
       deleteStaff.mutate(member.id);
     }
   };
 
   const handleUpdateRole = () => {
-    updateStaff.mutate({ id: member.id, data: { role: selectedRole } });
-    setIsEditRoleOpen(false);
+    updateStaff.mutate({ id: member.id, data: { role: selectedRole, branchId: selectedBranch === 'none' ? null : selectedBranch } }, { onSuccess: () => setIsEditRoleOpen(false) });
   };
 
   return (
@@ -74,16 +76,16 @@ function StaffRowActions({ member }: { member: StaffMember }) {
       <RoleGate allowedRoles={['org_admin']}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted">
+            <Button aria-label={`Manage ${member.fullName}`} variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted">
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setIsEditProfileOpen(true)}>
+            <DropdownMenuItem onClick={() => { setProfileForm({ fullName: member.fullName, email: member.email || '' }); setSelectedBranch(member.branchId ?? 'none'); setIsEditProfileOpen(true); }}>
               <User className="mr-2 h-4 w-4" />
               Edit Profile
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setIsEditRoleOpen(true)}>
+            <DropdownMenuItem onClick={() => { setSelectedRole(member.role); setSelectedBranch(member.branchId ?? 'none'); setIsEditRoleOpen(true); }}>
               <Edit className="mr-2 h-4 w-4" />
               Edit Role
             </DropdownMenuItem>
@@ -96,7 +98,7 @@ function StaffRowActions({ member }: { member: StaffMember }) {
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleDelete} className="text-red-500 focus:text-red-500 focus:bg-red-500/10">
               <Trash className="mr-2 h-4 w-4" />
-              Delete
+              Remove Access
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -122,10 +124,12 @@ function StaffRowActions({ member }: { member: StaffMember }) {
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-2"><label>Assign to Branch</label><Select value={selectedBranch} disabled={branchesLoading || branchesFailed} onValueChange={setSelectedBranch}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No Branch</SelectItem>{branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}</SelectContent></Select></div>
+            {branchesFailed && <p role="alert">Could not load branches. Reconnect before saving.</p>}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsEditRoleOpen(false)}>{t('nav.cancel')}</Button>
-            <Button onClick={handleUpdateRole} disabled={updateStaff.isPending} className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button onClick={handleUpdateRole} disabled={updateStaff.isPending || branchesLoading || branchesFailed || (selectedRole === 'branch_manager' && selectedBranch === 'none')} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {updateStaff.isPending ? <LoadingSpinner className="h-4 w-4" /> : 'Save Changes'}
             </Button>
           </DialogFooter>
@@ -151,14 +155,17 @@ function StaffRowActions({ member }: { member: StaffMember }) {
               <Input 
                 type="email"
                 value={profileForm.email} 
-                onChange={e => setProfileForm({ ...profileForm, email: e.target.value })}
+                readOnly
                 className="bg-card border-border text-foreground"
               />
+              <p className="text-sm text-muted-foreground">Sign-in email changes require controlled account recovery; this form changes the profile and branch only.</p>
             </div>
+            <div className="space-y-2"><label>Assign to Branch</label><Select value={selectedBranch} disabled={branchesLoading || branchesFailed} onValueChange={setSelectedBranch}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No Branch</SelectItem>{branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}</SelectContent></Select></div>
+            {branchesFailed && <p role="alert">Could not load branches. Reconnect before saving.</p>}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsEditProfileOpen(false)}>{t('nav.cancel')}</Button>
-            <Button onClick={handleUpdateProfile} disabled={updateStaff.isPending} className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button onClick={handleUpdateProfile} disabled={updateStaff.isPending || branchesLoading || branchesFailed || (member.role === 'branch_manager' && selectedBranch === 'none')} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {updateStaff.isPending ? <LoadingSpinner className="h-4 w-4" /> : 'Save Changes'}
             </Button>
           </DialogFooter>
@@ -258,7 +265,7 @@ export function StaffPage() {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          {new Date(member.joinedAt).toLocaleDateString()}
+                          {member.createdAt || member.joinedAt ? new Date((member.createdAt ?? member.joinedAt)!).toLocaleDateString('en-IN') : '—'}
                         </TableCell>
                         <TableCell>
                           <StaffRowActions member={member} />

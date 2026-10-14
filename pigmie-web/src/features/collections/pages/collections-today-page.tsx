@@ -16,6 +16,7 @@ import { openWhatsApp, generateReminderMessage } from '@/shared/lib/whatsapp';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { ReceiptModal, ReceiptCollection } from '@/features/collections/components/receipt-modal';
+import { businessDay } from '@/shared/lib/offline-workspace';
 
 const PresetAmountChip = ({ amount, selected, onClick }: { amount: number, selected: boolean, onClick: () => void }) => (
   <Badge 
@@ -246,15 +247,15 @@ export function CollectionsTodayPage() {
   const { user } = useAuth();
   const isAccountant = user?.userType === 'staff' && user.role === 'accountant';
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const { data: collectionsResponse, isLoading } = useCollectionsToday(selectedDate);
+  const [selectedDate, setSelectedDate] = useState(businessDay());
+  const { data: collectionsResponse, isLoading, isError, refetch } = useCollectionsToday(selectedDate);
   const { owner, pendingCollections, legacyCount, queueError, queueLoading } = usePendingCollections();
   const pendingCount = pendingCollections.length;
   const [isSyncing, setIsSyncing] = useState(false);
   const queryClient = useQueryClient();
   
   // The API returns an array directly, not a paginated { data: [] } object
-  const collectionsRaw = useMemo(() => Array.isArray(collectionsResponse) ? collectionsResponse : collectionsResponse?.data || [], [collectionsResponse]);
+  const collectionsRaw = useMemo(() => collectionsResponse ?? [], [collectionsResponse]);
   
   const collections = useMemo(() => {
     return collectionsRaw.map((loan: any) => {
@@ -308,6 +309,8 @@ export function CollectionsTodayPage() {
     );
   }
 
+  if (isError) return <div className="space-y-3 p-6" role="alert"><h1>Collections could not be loaded</h1><p>Reconnect or verify your sign-in and try again. Due amounts and customer counts are unavailable, not zero. Saved payments remain on this device.</p><Button onClick={() => void refetch()}>Retry collections</Button></div>;
+
   // Stats — all based on TODAY's data only
   const totalCount = collections.length;
   // "Due" = today's expected installments only (not overdue from past)
@@ -321,7 +324,7 @@ export function CollectionsTodayPage() {
   // Progress = collected today / today's expected
   const progressPercent = totalDueToday > 0 ? Math.round((collectedAmount / totalDueToday) * 100) : 0;
 
-  const isToday = selectedDate === new Date().toISOString().split('T')[0];
+  const isToday = selectedDate === businessDay();
   const dateLabel = isToday ? 'Today' : new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
   return (
@@ -436,7 +439,7 @@ export function CollectionsTodayPage() {
         <EmptyState
           icon={ListX}
           title={t('collection.noCollections')}
-          description={t('collection.noCollectionsDesc')}
+          description="No unpaid installments are due on or before this date in your permitted loan scope. An active loan may have its first installment later. Agents see only their assigned loans. Check the loan's repayment schedule and assignment."
         />
       ) : sortedCollections.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground bg-card/20 rounded-lg border border-border">

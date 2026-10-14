@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
 import { Card, CardContent } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
@@ -14,11 +14,13 @@ import * as z from 'zod';
 import { toast } from 'sonner';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { useTranslation } from 'react-i18next';
+import { useBranches } from '../hooks/use-branches';
+import { useAuth } from '@/shared/hooks/use-auth';
 
 interface Branch {
   id: string;
   name: string;
-  address: string;
+  address: string | null;
   isActive: boolean;
   staffCount?: number;
 }
@@ -32,6 +34,7 @@ type BranchFormValues = z.infer<typeof branchSchema>;
 
 export function BranchesPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const queryClient = useQueryClient();
@@ -40,13 +43,7 @@ export function BranchesPage() {
     resolver: zodResolver(branchSchema),
   });
 
-  const { data: branches = [], isLoading } = useQuery<Branch[]>({
-    queryKey: ['branches'],
-    queryFn: async () => {
-      const res = await apiClient.get('/branches');
-      return res.data;
-    },
-  });
+  const { data: branches = [], isLoading, isError, refetch } = useBranches({ includeInactive: user?.userType === 'staff' && user.role === 'org_admin' });
 
   const createMutation = useMutation({
     mutationFn: (data: BranchFormValues) => apiClient.post('/branches', data),
@@ -80,7 +77,7 @@ export function BranchesPage() {
   const handleOpenDialog = (branch?: Branch) => {
     if (branch) {
       setEditingBranch(branch);
-      reset({ name: branch.name, address: branch.address });
+      reset({ name: branch.name, address: branch.address || '' });
     } else {
       setEditingBranch(null);
       reset({ name: '', address: '' });
@@ -113,6 +110,7 @@ export function BranchesPage() {
         </RoleGate>
       </div>
 
+      {isError && <p role="alert">Could not load branches. <Button variant="link" onClick={() => void refetch()}>Retry</Button></p>}
       <Card className="glass border-border">
         <CardContent className="p-0">
           <Table>
@@ -132,7 +130,7 @@ export function BranchesPage() {
                     Loading branches...
                   </TableCell>
                 </TableRow>
-              ) : branches.length === 0 ? (
+              ) : isError ? <TableRow><TableCell colSpan={5}>Branch data is unavailable.</TableCell></TableRow> : branches.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                     No branches found.
@@ -143,7 +141,7 @@ export function BranchesPage() {
                   <TableRow key={branch.id} className="border-border hover:bg-muted">
                     <TableCell className="font-medium">{branch.name}</TableCell>
                     <TableCell>{branch.address}</TableCell>
-                    <TableCell>{branch.staffCount || 0}</TableCell>
+                    <TableCell>{branch.staffCount ?? '—'}</TableCell>
                     <TableCell>
                       <Badge variant={branch.isActive ? 'default' : 'secondary'} className={branch.isActive ? 'bg-emerald-500/10 text-emerald-500' : ''}>
                         {branch.isActive ? 'Active' : 'Inactive'}
@@ -155,7 +153,7 @@ export function BranchesPage() {
                           <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(branch)}>
                             <Edit2 className="w-4 h-4 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => toggleActive(branch)}>
+                          <Button variant="ghost" size="icon" disabled={updateMutation.isPending} aria-label={branch.isActive ? `Deactivate ${branch.name}` : `Activate ${branch.name}`} onClick={() => toggleActive(branch)}>
                             {branch.isActive ? (
                               <XCircle className="w-4 h-4 text-rose-400" />
                             ) : (

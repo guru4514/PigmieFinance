@@ -44,8 +44,7 @@ export const CustomerFormPage = () => {
   const { user } = useAuth();
   const { data: agentsRes } = useStaff({ role: 'agent', limit: 100 });
   const agents = agentsRes?.data || [];
-  const { data: branchesRes } = useBranches({ limit: 100 });
-  const branches = branchesRes?.data || [];
+  const { data: branches = [], isError: branchesFailed } = useBranches();
 
   const { register, handleSubmit, reset, formState: { errors }, setValue, watch } = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
@@ -138,6 +137,7 @@ export const CustomerFormPage = () => {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        {branchesFailed && <p role="alert" className="text-destructive">Could not load branches. Reload or reconnect before saving; this is not an empty branch list.</p>}
         {/* Personal Information */}
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center gap-2 pb-4">
@@ -359,7 +359,7 @@ export const CustomerFormPage = () => {
               Cancel
             </Button>
           </Link>
-          <Button type="submit" disabled={isPending} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
+          <Button type="submit" disabled={isPending || branchesFailed} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
             {isPending ? <LoadingSpinner className="w-4 h-4" /> : <Save className="w-4 h-4" />}
             {isEditMode ? 'Update Customer' : 'Save Customer'}
           </Button>

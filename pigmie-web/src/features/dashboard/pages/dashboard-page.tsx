@@ -13,14 +13,14 @@ export function DashboardPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const isAgent = (user as any)?.role === 'agent';
-  const { data: summaryRes, isLoading } = useQuery({
+  const { data: summaryRes, isLoading, isError: summaryFailed, refetch: retrySummary } = useQuery({
     queryKey: ['reports', 'dashboard-summary'],
     queryFn: () => apiClient.get('/reports/dashboard-summary').then(res => res.data),
   });
   const summary = summaryRes?.data || summaryRes;
 
-  const { data: collectionsRaw } = useCollectionsToday();
-  const dueCollections = Array.isArray(collectionsRaw) ? collectionsRaw : collectionsRaw?.data || [];
+  const { data: collectionsRaw, isError: dueFailed } = useCollectionsToday();
+  const dueCollections = collectionsRaw ?? [];
 
   const { data: activityRes } = useQuery({
     queryKey: ['dashboard', 'recent-activity'],
@@ -36,6 +36,7 @@ export function DashboardPage() {
     }).format(amount);
   };
 
+  if (summaryFailed) return <div role="alert" className="space-y-3 p-6"><h1>Dashboard could not be loaded</h1><p>Financial totals are unavailable. Reconnect or verify your sign-in.</p><button onClick={() => void retrySummary()}>Retry dashboard</button></div>;
   if (isLoading || !summary) {
     return (
       <div className="h-full flex items-center justify-center">
@@ -46,6 +47,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      {dueFailed && <p role="alert">The collection list could not be loaded. An empty list here does not prove there are no installments due.</p>}
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">{t('dashboard.title')}</h1>
         <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
@@ -124,7 +126,7 @@ export function DashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {dueCollections.length === 0 ? (
+              {dueFailed ? <TableRow><TableCell colSpan={4}>Collection data unavailable.</TableCell></TableRow> : dueCollections.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
                     {t('dashboard.noDueCollections')}

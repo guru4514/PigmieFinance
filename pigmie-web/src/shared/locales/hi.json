@@ -200,6 +200,9 @@
     "totalPayable": "कुल देय"
   },
   "nav": {
+    "collectionsHistory": "वसूली का इतिहास",
+    "cancel": "रद्द करें",
+    "edit": "संपादित करें",
     "dashboard": "डैशबोर्ड",
     "customers": "ग्राहक",
     "loans": "ऋण",

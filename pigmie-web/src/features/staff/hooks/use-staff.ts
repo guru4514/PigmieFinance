@@ -9,9 +9,11 @@ export interface StaffMember {
   fullName: string;
   email: string;
   role: StaffRole;
-  status: StaffStatus;
+  status?: StaffStatus;
   isActive?: boolean;
-  joinedAt: string;
+  joinedAt?: string;
+  createdAt?: string;
+  branchId?: string | null;
 }
 
 export const useStaff = (params?: Record<string, any>) => {
@@ -28,9 +30,11 @@ export const useCreateStaff = () => {
   return useMutation({
     mutationFn: (data: Partial<StaffMember>) => 
       apiClient.post('/staff', data).then(r => r.data),
-    onSuccess: () => {
+    onSuccess: (result: { invitation?: { status?: string } }) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
-      toast.success('Staff member created successfully');
+      if (result.invitation?.status === 'not_sent') toast.warning('Staff account created. No invitation was sent because staging delivery is disabled. Do not create this account again; use the controlled account setup/recovery process.');
+      else if (result.invitation?.status === 'requested') toast.success('Staff account created; invitation requested. Delivery is not yet confirmed.');
+      else toast.info('Staff account created. Invitation delivery has not been confirmed.');
     },
     onError: (error: any) => toast.error((error?.response?.data?.error?.message || (error?.response?.data?.error?.message || error?.response?.data?.message)) || 'Failed to create staff member')
   });

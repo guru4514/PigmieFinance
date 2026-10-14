@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
@@ -171,6 +172,13 @@ export class StaffService {
                 pigmie_organization_id: organizationId,
               },
             });
+          if (
+            error &&
+            ['email_exists', 'user_already_exists'].includes(error.code ?? '')
+          )
+            throw new ConflictException(
+              'This email already has an account. Check the existing staff record or use the controlled account recovery process; do not create it again.',
+            );
           if (error || !data.user)
             throw new InternalServerErrorException(
               'Provider account creation failed',
@@ -189,7 +197,7 @@ export class StaffService {
             )
               throw new InternalServerErrorException('Staff invitation failed');
           }
-          return tx.staff.create({
+          const staff = await tx.staff.create({
             select: publicStaffSelect,
             data: {
               organizationId,
@@ -203,6 +211,13 @@ export class StaffService {
               isActive: true,
             },
           });
+          return {
+            ...staff,
+            invitation:
+              process.env.APP_ENV === 'staging'
+                ? { status: 'not_sent', reason: 'staging_delivery_suppressed' }
+                : { status: 'requested' },
+          };
         },
         { timeout: 30000, maxWait: 10000 },
       );
@@ -221,9 +236,17 @@ export class StaffService {
       if (
         error instanceof ForbiddenException ||
         error instanceof BadRequestException ||
+        error instanceof ConflictException ||
         error instanceof InternalServerErrorException
       )
         throw error;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException(
+          'Staff with these details already exists. Review the existing record before trying again.',
+        );
       throw new InternalServerErrorException('Staff provisioning failed');
     }
   }

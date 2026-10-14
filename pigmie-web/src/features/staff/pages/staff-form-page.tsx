@@ -28,8 +28,7 @@ export function StaffFormPage() {
   const navigate = useNavigate();
   const createStaff = useCreateStaff();
   const { user } = useAuth();
-  const { data: branchesRes } = useBranches({ limit: 100 });
-  const branches = branchesRes?.data || [];
+  const { data: branches = [], isLoading: branchesLoading, isError: branchesFailed, refetch: retryBranches } = useBranches();
 
   const { register, handleSubmit, formState: { errors }, setValue } = useForm<StaffFormValues>({
     resolver: zodResolver(staffSchema),
@@ -65,6 +64,8 @@ export function StaffFormPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+            <p>Creating an account and delivering an invitation are separate steps. The result will tell you whether an invitation was requested.</p>
+            {branchesFailed && <p role="alert">Could not load branches. <Button type="button" variant="link" onClick={() => void retryBranches()}>Retry branches</Button></p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="fullName"> {t('customers.fullName')} </Label>
@@ -114,7 +115,7 @@ export function StaffFormPage() {
             {(user as any)?.role === 'org_admin' && (
               <div className="space-y-2">
                 <Label>Assign to Branch</Label>
-                <Select onValueChange={(val) => setValue('branchId', val === 'none' ? undefined : val)}>
+                <Select disabled={branchesLoading || branchesFailed} onValueChange={(val) => setValue('branchId', val === 'none' ? undefined : val)}>
                   <SelectTrigger className="bg-muted border-border">
                     <SelectValue placeholder="Select branch (Optional)" />
                   </SelectTrigger>
@@ -127,7 +128,7 @@ export function StaffFormPage() {
                 </Select>
               </div>
             )}
-              <Button type="submit" disabled={createStaff.isPending} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
+              <Button type="submit" disabled={createStaff.isPending || branchesLoading || branchesFailed} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
                 <UserPlus className="w-4 h-4" />
                 {createStaff.isPending ? 'Adding...' : 'Add Staff Member'}
               </Button>

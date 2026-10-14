@@ -9,6 +9,9 @@ import { OrganizationsService } from './organizations.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { publicStaffSelect } from '../staff/staff.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { UpdateBranchDto } from './dto/update-branch.dto';
 
 function harness() {
   const tx = {
@@ -67,6 +70,55 @@ const dto = {
   adminEmail: 'synthetic@example.test',
 };
 describe('Organization identity and actor authorization', () => {
+  it('accepts boolean activation but rejects strings under implicit transformation', async () => {
+    expect(
+      await validate(
+        plainToInstance(
+          UpdateBranchDto,
+          { isActive: false },
+          { enableImplicitConversion: true },
+        ),
+      ),
+    ).toHaveLength(0);
+    expect(
+      await validate(
+        plainToInstance(
+          UpdateBranchDto,
+          { isActive: 'false' },
+          { enableImplicitConversion: true },
+        ),
+      ),
+    ).toHaveLength(1);
+  });
+  it('keeps inactive management reads administrator-only and normal option lists active-only', async () => {
+    const { service, tx } = harness();
+    await service.getBranches('org', 'admin', true);
+    expect(tx.staff.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: { in: ['org_admin'] },
+        }) as unknown,
+      }),
+    );
+    expect(tx.branch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { organizationId: 'org' } }),
+    );
+    await service.getBranches('org', 'admin');
+    expect(tx.branch.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { organizationId: 'org', isActive: true },
+      }),
+    );
+  });
+  it('revives an inactive branch under tenant and administrator locks', async () => {
+    const { service, tx } = harness();
+    tx.branch.findFirst.mockResolvedValue({ id: 'branch', isActive: false });
+    await service.updateBranch('org', 'branch', { isActive: true }, 'admin');
+    expect(tx.branch.update).toHaveBeenCalledWith({
+      where: { id: 'branch', organizationId: 'org' },
+      data: { isActive: true },
+    });
+  });
   it.each(
     [
       [],
@@ -161,7 +213,7 @@ describe('Organization identity and actor authorization', () => {
     const { service, tx } = harness();
     await service.updateBranch('org', 'branch', { name: 'changed' }, 'admin');
     expect(tx.branch.update).toHaveBeenCalledWith({
-      where: { id: 'branch', organizationId: 'org', isActive: true },
+      where: { id: 'branch', organizationId: 'org' },
       data: { name: 'changed' },
     });
     tx.branch.findFirst.mockResolvedValue(null);

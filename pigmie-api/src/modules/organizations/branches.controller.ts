@@ -8,6 +8,9 @@ import {
   Body,
   UseGuards,
   ForbiddenException,
+  Query,
+  DefaultValuePipe,
+  ParseBoolPipe,
 } from '@nestjs/common';
 import { OrganizationsService } from './organizations.service';
 import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard';
@@ -26,9 +29,17 @@ export class BranchesController {
 
   @Get()
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
-  async getBranches(@CurrentUser() user: AuthenticatedUser) {
+  async getBranches(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('includeInactive', new DefaultValuePipe(false), new ParseBoolPipe())
+    includeInactive: boolean,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
-    return this.organizationsService.getBranches(user.organizationId, user.id);
+    return this.organizationsService.getBranches(
+      user.organizationId,
+      user.id,
+      includeInactive,
+    );
   }
 
   @Post()

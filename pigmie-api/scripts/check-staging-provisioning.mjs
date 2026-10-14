@@ -118,6 +118,21 @@ try {
     fixture.admin.id,
   );
   providerIds.add(created.authUserId);
+  assert.deepEqual(created.invitation, { status: 'not_sent', reason: 'staging_delivery_suppressed' });
+  checkpoint = 'duplicate staff preserves existing account';
+  await assert.rejects(() => staff.create(orgId,
+    { email, fullName: 'Synthetic repeated agent', role: 'agent' }, fixture.admin.id),
+    error => typeof error.getStatus === 'function' && error.getStatus() === 409);
+  assert.equal(await prisma.staff.count({ where: { organizationId: orgId, authUserId: created.authUserId } }), 1);
+  checkpoint = 'branch deactivate and revive';
+  const branchService = new OrganizationsService(apiPrisma, tenant);
+  await branchService.updateBranch(orgId, fixture.branch.id, { isActive: false }, fixture.admin.id);
+  assert(!(await branchService.getBranches(orgId, fixture.admin.id)).some(row => row.id === fixture.branch.id));
+  assert((await branchService.getBranches(orgId, fixture.admin.id, true)).some(row => row.id === fixture.branch.id && row.isActive === false));
+  await assert.rejects(() => branchService.getBranches(orgId, fixture.manager.id, true));
+  await assert.rejects(() => branchService.updateBranch(orgId, fixture.branch.id, { isActive: true }, fixture.manager.id));
+  await branchService.updateBranch(orgId, fixture.branch.id, { isActive: true }, fixture.admin.id);
+  assert((await branchService.getBranches(orgId, fixture.admin.id)).some(row => row.id === fixture.branch.id));
   assert.equal(created.organizationId, orgId);
   assert.equal(Object.hasOwn(created, 'twoFactorSecret'), false);
   const provider = await staff.supabaseAdmin.auth.admin.getUserById(
@@ -796,6 +811,7 @@ try {
   console.log(
     JSON.stringify({
       providerCreation: 'verified without invitation',
+      fieldWorkflow: 'suppressed delivery explicit; duplicate preserved with 409; branch deactivate/reactivate and inactive reads admin-only',
       documents:
         'private signed upload/registration/download verified; wrong agent/path/inactive actor denied',
       provisioningCompensation:

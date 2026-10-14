@@ -281,6 +281,16 @@ try {
     collectedAt: '2026-10-11T06:00:00Z',
     collectionMethod: 'cash',
   });
+  checkpoint = 'active future-due and unassigned collection semantics';
+  await prisma.loanSchedule.updateMany({ where: { loanId: fixture.raceLoan.id }, data: { dueDate: new Date('2026-10-15') } });
+  await prisma.loan.update({ where: { id: fixture.raceLoan.id }, data: { assignedAgentId: null } });
+  const adminActor = { type: 'staff', id: fixture.admin.id, organizationId: orgId, role: 'org_admin', branchId: null };
+  assert(!(await collections.getDueToday(orgId, adminActor, '2026-10-14')).some(row => row.loanId === fixture.raceLoan.id));
+  assert((await collections.getDueToday(orgId, adminActor, '2026-10-15')).some(row => row.loanId === fixture.raceLoan.id));
+  assert(!(await collections.getDueToday(orgId, assignedActor(fixture.agent), '2026-10-15')).some(row => row.loanId === fixture.raceLoan.id));
+  // Restore only this newly created fixture before the existing race checks.
+  await prisma.loanSchedule.updateMany({ where: { loanId: fixture.raceLoan.id }, data: { dueDate: new Date('2026-10-01') } });
+  await prisma.loan.update({ where: { id: fixture.raceLoan.id }, data: { assignedAgentId: fixture.agent.id } });
   checkpoint = 'required payment audit rollback';
   const failingTenant = {
     run: (organizationId, callback) =>

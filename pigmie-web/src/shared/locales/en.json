@@ -201,6 +201,9 @@
     "totalPayable": "Total Payable"
   },
   "nav": {
+    "collectionsHistory": "Collection History",
+    "cancel": "Cancel",
+    "edit": "Edit",
     "dashboard": "Dashboard",
     "customers": "Customers",
     "loans": "Loans",

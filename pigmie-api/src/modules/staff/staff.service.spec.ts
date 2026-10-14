@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ConflictException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { StaffService, publicStaffSelect } from './staff.service';
@@ -355,12 +356,48 @@ describe('Staff disclosure and branch scope', () => {
     const { service, tx } = harness();
     process.env.APP_ENV = 'staging';
     try {
-      await service.create('org', fixture, 'admin');
+      const result = await service.create('org', fixture, 'admin');
+      expect(result.invitation).toEqual({
+        status: 'not_sent',
+        reason: 'staging_delivery_suppressed',
+      });
       expect(tx.staff.create).toHaveBeenCalled();
       expect(inviteUserByEmail).not.toHaveBeenCalled();
       expect(deleteUser).not.toHaveBeenCalled();
     } finally {
       process.env.APP_ENV = 'test';
     }
+  });
+  it.each(['email_exists', 'user_already_exists'])(
+    'returns a safe conflict for provider %s without deleting the existing identity',
+    async (code) => {
+      const { service, tx } = harness();
+      createUser.mockResolvedValue({ error: { code }, data: { user: null } });
+      await expect(service.create('org', fixture, 'admin')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(tx.staff.create).not.toHaveBeenCalled();
+      expect(deleteUser).not.toHaveBeenCalled();
+      expect(inviteUserByEmail).not.toHaveBeenCalled();
+    },
+  );
+  it('reports an invitation request without claiming delivered email', async () => {
+    const { service } = harness();
+    expect((await service.create('org', fixture, 'admin')).invitation).toEqual({
+      status: 'requested',
+    });
+  });
+  it('maps a database duplicate to conflict and compensates only its newly created provider account', async () => {
+    const { service, tx } = harness();
+    tx.staff.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Synthetic uniqueness failure', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.create('org', fixture, 'admin')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(deleteUser).toHaveBeenCalledWith('new-auth-user');
   });
 });

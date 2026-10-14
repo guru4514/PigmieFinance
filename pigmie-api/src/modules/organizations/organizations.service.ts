@@ -150,11 +150,18 @@ export class OrganizationsService {
     });
   }
 
-  async getBranches(organizationId: string, actorId: string) {
+  async getBranches(
+    organizationId: string,
+    actorId: string,
+    includeInactive = false,
+  ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      await this.authorize(tx, organizationId, actorId);
+      await this.authorize(tx, organizationId, actorId, includeInactive);
       return tx.branch.findMany({
-        where: { organizationId, isActive: true },
+        where: {
+          organizationId,
+          ...(includeInactive ? {} : { isActive: true }),
+        },
         orderBy: { createdAt: 'asc' },
       });
     });
@@ -199,12 +206,12 @@ export class OrganizationsService {
       await this.authorize(tx, organizationId, actorId, true);
       await tx.$executeRaw`SELECT id FROM branches WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
       const branch = await tx.branch.findFirst({
-        where: { id, organizationId, isActive: true },
+        where: { id, organizationId },
       });
       if (!branch) throw new NotFoundException('Branch not found');
 
       return tx.branch.update({
-        where: { id, organizationId, isActive: true },
+        where: { id, organizationId },
         data: dto,
       });
     });
