@@ -4,6 +4,12 @@ The runtime-isolation implementation is complete in the configured development a
 
 ## Verified inventory boundary
 
+Backlog 14's core web increment is now verified as described in
+[offline field evidence](OFFLINE_FIELD_WORK_VERIFICATION.md): prepared assigned
+data, bounded local capture, readiness and retained conflicts preserve server
+authorization and existing payment IDs. Physical installed-PWA, eviction/device
+loss and operator acceptance remain open; native work remains deferred.
+
 Read-only inspection of tracked workflows, application configuration code and the two ignored API configuration files produced **presence flags only**. Both local API configurations contain `RUNTIME_DATABASE_URL`; neither contains any of the six off-site retrieval settings listed below. No credential values, application rows, provider responses or connection URLs were printed. Remote deployment and GitHub secret stores were not inspected, so local absence is not evidence of remote absence.
 
 The repository contains API/web/secret-check CI and an encrypted database-to-R2 backup workflow. No tracked hosting manifest, container build or known hosted API/web destination was found in the inspected repository. Supabase staging is a hosted database/Auth/Storage project; its existence does not establish a hosted application deployment.

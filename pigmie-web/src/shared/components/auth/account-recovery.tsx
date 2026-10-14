@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getAccountPendingCount, QUEUE_CHANGED_EVENT } from '@/shared/lib/offline-queue';
 
 export function AccountRecovery({ authUserId, retry }: { authUserId: string; retry: () => void }) {
@@ -23,6 +24,7 @@ export function AccountRecovery({ authUserId, retry }: { authUserId: string; ret
       {current?.unavailable && <p role="alert">Device storage is unavailable. Retry in the original browser profile. This does not prove that saved collections are missing.</p>}
       <p className="text-sm text-muted-foreground">This does not clear saved collections. Avoid clearing site data or uninstalling the app while payments are waiting to sync. Device storage alone is not a backup.</p>
       <button type="button" className="rounded-md bg-primary px-4 py-2 text-primary-foreground" onClick={retry}>Try again</button>
+      <p><Link className="text-primary underline" to="/offline-collections">Open prepared offline collections</Link></p>
     </div>
   </main>;
 }

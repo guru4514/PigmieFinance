@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { processSyncQueue, type CollectionInput } from '@/shared/lib/offline-queue';
 import { usePendingCollections } from '@/shared/hooks/use-pending-collections';
 import { readCollectionPhoto } from '@/shared/lib/collection-photo';
@@ -327,6 +328,7 @@ export function CollectionsTodayPage() {
     <div className="container mx-auto p-4 max-w-2xl pb-24">
       {/* Header and Summary */}
       <div className="mb-6 space-y-4">
+        {user?.userType === 'staff' && user.role === 'agent' && <Link to="/offline-collections" className="text-primary underline">Prepare or open offline assigned collections</Link>}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center">
             {t('collection.title')}

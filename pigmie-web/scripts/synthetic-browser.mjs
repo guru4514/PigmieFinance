@@ -194,6 +194,62 @@ export async function syntheticBrowser(root, prefix, port, respond) {
       until,
       stop,
       recovery,
+      newTab: async (path) => {
+        const { targetId } = await call("Target.createTarget", {
+          url: "about:blank",
+        });
+        const targets = await (
+          await fetch(`http://127.0.0.1:${debugPort}/json/list`)
+        ).json();
+        const connection = new WebSocket(
+          targets.find((target) => target.id === targetId).webSocketDebuggerUrl,
+        );
+        await new Promise((done, reject) => {
+          connection.addEventListener("open", done, { once: true });
+          connection.addEventListener("error", reject, { once: true });
+        });
+        let sequence = 0;
+        const commands = new Map();
+        connection.addEventListener("message", ({ data }) => {
+          const event = JSON.parse(String(data));
+          if (!event.id) return;
+          const command = commands.get(event.id);
+          commands.delete(event.id);
+          if (event.error)
+            command?.reject(new Error("Synthetic second-tab command failed"));
+          else command?.done(event.result);
+        });
+        const tabCall = (method, params = {}) =>
+          new Promise((done, reject) => {
+            const id = ++sequence;
+            commands.set(id, { done, reject });
+            connection.send(JSON.stringify({ id, method, params }));
+          });
+        await tabCall("Network.enable");
+        await tabCall("Network.setBlockedURLs", {
+          urls: ["*api/v1/*", "*supabase.co*"],
+        });
+        await tabCall("Page.navigate", { url: origin + path });
+        return {
+          call: tabCall,
+          evaluate: async (expression) => {
+            const output = await tabCall("Runtime.evaluate", {
+              expression,
+              awaitPromise: true,
+              returnByValue: true,
+            });
+            assert.ok(
+              !output.exceptionDetails,
+              "Synthetic second-tab evaluation failed",
+            );
+            return output.result.value;
+          },
+          close: async () => {
+            connection.close();
+            await call("Target.closeTarget", { targetId });
+          },
+        };
+      },
       navigate: (path) => call("Page.navigate", { url: origin + path }),
       visible: (phrase) =>
         evaluate(`document.body.innerText.includes(${JSON.stringify(phrase)})`),

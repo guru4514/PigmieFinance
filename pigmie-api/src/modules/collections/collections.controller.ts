@@ -33,6 +33,15 @@ import {
 export class CollectionsController {
   constructor(private readonly collectionsService: CollectionsService) {}
 
+  @Get('offline-assigned')
+  @Roles('agent')
+  async getOfflineAssigned(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('date') date?: string,
+  ) {
+    return this.collectionsService.getDueToday(user.organizationId, user, date);
+  }
+
   @Get('due-today')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getDueToday(

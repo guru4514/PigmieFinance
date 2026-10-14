@@ -2,6 +2,7 @@ import { openDB, type DBSchema } from "idb";
 import { z } from "zod";
 import { apiClient } from "./api-client";
 import { supabase } from "./supabase";
+import { invalidateOfflineWorkspace } from "./offline-workspace-storage";
 import type { ResolvedUser } from "../types";
 
 const DB_NAME = "pigmie-offline";
@@ -71,6 +72,11 @@ const syncs = new Map<string, Promise<SyncResult>>();
 function changed() {
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event(QUEUE_CHANGED_EVENT));
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel(QUEUE_CHANGED_EVENT);
+    channel.postMessage("changed");
+    channel.close();
+  }
 }
 export function getCollectionOwner(
   authUserId: string | undefined,
@@ -162,11 +168,53 @@ export async function getPendingCount(
 ): Promise<number> {
   return (await getPendingCollections(owner)).length;
 }
-/** Recovery metadata only. This never grants staff access or reveals payment details. */
-export async function getAccountPendingCount(authUserId: string): Promise<number> {
+export async function probeCollectionStorage(owner: CollectionOwner) {
   const db = await getDB();
   try {
-    return (await db.getAll(STORE_NAME)).filter((item) => item.owner?.authUserId === authUserId).length;
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    void tx.done.catch(() => undefined);
+    const key = crypto.randomUUID();
+    await tx.store.add({
+      owner,
+      clientGeneratedId: key,
+      loanId: key,
+      amount: 0.01,
+      collectionDate: "1970-01-01",
+      collectedAt: new Date().toISOString(),
+      collectionMethod: "cash",
+      queuedAt: new Date().toISOString(),
+    });
+    await tx.store.delete(key);
+    await tx.done;
+  } finally {
+    db.close();
+  }
+}
+/** Recovery metadata only. This never grants staff access or reveals payment details. */
+export async function getAccountPendingCount(
+  authUserId: string,
+): Promise<number> {
+  const db = await getDB();
+  try {
+    return (await db.getAll(STORE_NAME)).filter(
+      (item) => item.owner?.authUserId === authUserId,
+    ).length;
+  } finally {
+    db.close();
+  }
+}
+/** Own provisional-work recovery only; no borrower/loan/evidence data or sync authority. */
+export async function getAccountPendingSummaries(authUserId: string) {
+  const db = await getDB();
+  try {
+    return (await db.getAll(STORE_NAME))
+      .filter((item) => item.owner?.authUserId === authUserId)
+      .map((item) => ({
+        clientGeneratedId: item.clientGeneratedId,
+        amount: item.amount,
+        lastError: item.lastError,
+        paymentConfirmed: !!item.paymentAcknowledgement,
+      }));
   } finally {
     db.close();
   }
@@ -229,13 +277,21 @@ function errorMessage(error: unknown): string {
 async function drainQueue(owner: CollectionOwner): Promise<SyncResult> {
   await checkSession(owner);
   const config = { expectedAuthUserId: owner.authUserId };
-  const { data: user } = await apiClient.get<ResolvedUser>("/auth/me", config);
+  let user: ResolvedUser;
+  try {
+    user = (await apiClient.get<ResolvedUser>("/auth/me", config)).data;
+  } catch (error) {
+    if (authorizationDenied(error))
+      await invalidateOfflineWorkspace(owner.authUserId).catch(() => undefined);
+    throw error;
+  }
   const resolvedOwner = getCollectionOwner(owner.authUserId, user);
   if (
     !resolvedOwner ||
     resolvedOwner.staffId !== owner.staffId ||
     resolvedOwner.organizationId !== owner.organizationId
   ) {
+    await invalidateOfflineWorkspace(owner.authUserId).catch(() => undefined);
     throw new Error(
       "Your staff account cannot sync these collections. They remain saved on this device.",
     );
@@ -371,12 +427,21 @@ async function drainQueue(owner: CollectionOwner): Promise<SyncResult> {
       result.synced++;
       result.acknowledged[item.clientGeneratedId] = acknowledgement;
     } catch (error: unknown) {
+      if (authorizationDenied(error))
+        await invalidateOfflineWorkspace(owner.authUserId).catch(
+          () => undefined,
+        );
       item.lastError = errorMessage(error);
       await updateStored(item);
       // Generic conflicts and uncertain HTTP outcomes are not proof of successful recording.
     }
   }
   return result;
+}
+function authorizationDenied(error: unknown) {
+  const status = (error as { response?: { status?: number } })?.response
+    ?.status;
+  return status === 401 || status === 403;
 }
 export function processSyncQueue(owner: CollectionOwner): Promise<SyncResult> {
   const key = `${owner.authUserId}:${owner.organizationId}:${owner.staffId}`;

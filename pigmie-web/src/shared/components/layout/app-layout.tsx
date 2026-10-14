@@ -22,7 +22,7 @@ export function AppLayout() {
     <div className="flex h-screen flex-col overflow-hidden bg-background">
       {isOffline && (
         <div className="bg-amber-500 text-amber-950 text-center py-1 px-4 text-sm font-medium z-50 shrink-0">
-          You are offline — cached data will be shown. Collections will sync when back online.
+          You are offline. Prepared assigned collections have limited access; saved payments need server confirmation after reconnection.
         </div>
       )}
       <div className="flex flex-1 overflow-hidden">

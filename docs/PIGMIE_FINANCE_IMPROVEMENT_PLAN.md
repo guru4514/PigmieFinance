@@ -207,6 +207,14 @@ Some P1 tasks become P0 for the chosen pilot: language if users cannot understan
 
 ## 11. First implementation sequence
 
+14 October backlog-14 continuation: bounded assigned-data preparation and offline
+capture/readiness/conflicts are implemented and verified on desktop and synthetic
+staging. Existing outbox/payment identifiers and server MFA/revocation/assignment
+checks are preserved. Read [offline field verification](OFFLINE_FIELD_WORK_VERIFICATION.md)
+for expiry/staleness policy and evidence. Physical Android/iOS/operator, eviction
+and device-loss acceptance remain open, so field-use gate 14 is not fully closed.
+Keep backlog 23/native deferred while this web/device workflow is completed.
+
 Start discovery immediately through the human business team; no real borrower data is required to observe or demonstrate a synthetic workflow. In the codebase, complete 01 and scope 03/04 first. Then deliver private collection evidence (05) and policy/fee fixes (06) as separate reviewable increments. Add focused regressions and real staging integration per increment. Do not combine schema reconciliation, photo migration, MFA changes and navigation redesign into one enormous unreviewable change.
 
 After the first three increments, revise effort estimates and remaining risks. Current tests/builds are useful baseline evidence; repeat relevant tests after meaningful changes, broaden only when scope/failures warrant it. Do not add tests that merely mirror trivial UI labels or use blanket auto-fix/staging commands across unrelated pending work.

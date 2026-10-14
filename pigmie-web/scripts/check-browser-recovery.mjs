@@ -113,10 +113,45 @@ try {
   await setAccount(accountB); await call('Page.reload'); await recoveryCount(0);
   await setAccount(accountA); await call('Page.reload'); await recoveryCount(1);
   console.log('PASS: account switching hides another account\'s queue and switching back preserves it');
+  phase = 'prepared assigned-data cold start and durable recording';
+  // Synthetic preparation isolates browser persistence from server authorization evidence.
+  await evaluate(`new Promise((done, reject) => {
+    const request = indexedDB.open('pigmie-assigned-offline', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('assigned');
+    request.onerror = () => reject(new Error('Synthetic storage failure'));
+    request.onsuccess = () => {
+      const db = request.result, now = Date.now(), date = new Date(now + 330 * 60000).toISOString().slice(0, 10);
+      const tx = db.transaction('assigned', 'readwrite');
+      tx.objectStore('assigned').put({ owner: ${JSON.stringify(syntheticCollection.owner)}, preparedAt: now,
+        expiresAt: Math.min(now + 3600000, Date.parse(date + 'T18:30:00.000Z')), date,
+        loans: [{ loanId: '00000000-0000-4000-8000-000000000011', loanCode: 'OFFLINE-SYN', customerName: 'Synthetic prepared borrower', amountDue: 25.25 }] }, ${JSON.stringify(accountA)});
+      tx.oncomplete = () => { db.close(); done(true); }; tx.onerror = () => reject(new Error('Synthetic storage failure'));
+    };
+  })`);
+  await call('Page.navigate', { url: `${origin}/offline-collections` });
+  await until(async () => (await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'), 'Assigned snapshot did not load offline');
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Save provisional cash payment').click()");
+  await until(async () => (await evaluate('document.body.innerText')).includes('Provisional payment ₹25.25'), 'Provisional payment was not shown');
+  await setAccount(accountB); await call('Page.reload');
+  await until(async () => (await evaluate('document.body.innerText')).includes('Not ready for offline recording'), 'Different account did not lose readiness');
+  assert(!(await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'));
+  await setAccount(accountA); await call('Page.reload');
+  await until(async () => (await evaluate('document.body.innerText')).includes('Provisional payment ₹25.25'), 'Original account did not recover its provisional payment');
+  console.log('PASS: offline cold navigation opens only the prepared account, records a durable provisional payment and isolates account switching');
   phase = 'full browser restart';
   await stopBrowser(); await launch(); await offline(true);
-  await call('Page.navigate', { url: `${origin}/app/dashboard` }); await recoveryCount(1);
-  console.log('PASS: full browser-process restart offline preserves the queued collection');
+  await call('Page.navigate', { url: `${origin}/offline-collections` });
+  await until(async () => (await evaluate('document.body.innerText')).includes('Provisional payment ₹25.25'), 'New collection did not survive browser restart');
+  assert((await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'));
+  await call('Page.navigate', { url: `${origin}/app/dashboard` }); await recoveryCount(2);
+  console.log('PASS: full browser-process restart offline preserves prepared assigned data and both queued collections');
+  phase = 'expired offline session';
+  await evaluate(`(() => { const value = JSON.parse(localStorage.getItem('sb-example-auth-token')); value.expires_at = Math.floor(Date.now() / 1000) - 1; const claims = JSON.parse(atob(value.access_token.split('.')[1])); claims.exp = value.expires_at; value.access_token = 'e30.' + btoa(JSON.stringify(claims)) + '.synthetic_signature'; localStorage.setItem('sb-example-auth-token', JSON.stringify(value)); })()`);
+  await call('Page.navigate', { url: `${origin}/offline-collections` });
+  await until(async () => (await evaluate('document.body.innerText')).includes('Not ready for offline recording'), 'Expired session retained readiness');
+  assert(!(await evaluate('document.body.innerText')).includes('Synthetic prepared borrower'));
+  await setAccount(accountA); await call('Page.navigate', { url: `${origin}/app/dashboard` }); await recoveryCount(2);
+  console.log('PASS: expired offline session blocks assigned access/capture without deleting queued payments');
   phase = 'service-worker upgrade';
   await offline(false);
   const workerPath = resolve(root, 'dist/sw.js');
@@ -125,10 +160,10 @@ try {
   await evaluate('(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration.update(); return true; })()');
   await until(async () => evaluate('(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting)()'), 'Upgrade did not wait for consent');
   await until(async () => (await evaluate('document.body.innerText')).includes('Reload now'), 'App did not offer explicit update action');
-  await recoveryCount(1);
+  await recoveryCount(2);
   await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Reload now').click()");
   await until(async () => evaluate('(async () => !(await navigator.serviceWorker.getRegistration())?.waiting)()'), 'Update did not activate');
-  await recoveryCount(1);
+  await recoveryCount(2);
   console.log('PASS: service-worker upgrade waits for the reload action and preserves the IndexedDB queue');
   phase = 'synthetic storage loss';
   // Explicit storage-loss test uses only this isolated, synthetic profile.

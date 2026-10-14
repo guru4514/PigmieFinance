@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { OfflineWorkspacePage } from '@/features/collections/pages/offline-workspace-page';
 import { processSyncQueue, getPendingCount, getCollectionOwner } from '@/shared/lib/offline-queue';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { useQueryClient } from '@tanstack/react-query';
@@ -88,6 +89,7 @@ export function App() {
   return (
     <>
     <Routes>
+      <Route path="/offline-collections" element={<OfflineWorkspacePage />} />
       {/* Public Routes */}
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />

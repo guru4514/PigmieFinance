@@ -16,7 +16,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackAllowlist: [/^\/app/, /^\/portal/, /^\/login$/, /^\/(setup|verify)-2fa$/],
+        navigateFallbackAllowlist: [/^\/app/, /^\/portal/, /^\/login$/, /^\/offline-collections$/, /^\/(setup|verify)-2fa$/],
         cleanupOutdatedCaches: true,
         importScripts: ['/push-worker.js'],
         // Business responses must never fall back to an account-independent URL cache.

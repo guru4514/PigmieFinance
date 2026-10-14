@@ -234,6 +234,45 @@ try {
     { timeout: 30000, maxWait: 10000 },
   );
   seeded = true;
+  checkpoint = 'assigned offline preparation data scope';
+  const assignedActor = (agent) => ({
+    type: 'staff',
+    id: agent.id,
+    authUserId: agent.authUserId,
+    organizationId: orgId,
+    role: 'agent',
+    branchId: null,
+  });
+  const preparedRows = await collections.getDueToday(
+    orgId,
+    assignedActor(fixture.agent),
+    '2026-10-14',
+  );
+  assert.equal(preparedRows.length, 5);
+  assert(
+    preparedRows.every(
+      (row) =>
+        row.customer.id === fixture.customer.id &&
+        typeof row.totalRemaining === 'number',
+    ),
+  );
+  assert.equal(
+    (
+      await collections.getDueToday(
+        orgId,
+        assignedActor(fixture.replacementAgent),
+        '2026-10-14',
+      )
+    ).length,
+    0,
+  );
+  await assert.rejects(() =>
+    collections.getDueToday(
+      randomUUID(),
+      assignedActor(fixture.agent),
+      '2026-10-14',
+    ),
+  );
   const payment = (loanId) => ({
     clientGeneratedId: randomUUID(),
     loanId,
@@ -1292,6 +1331,25 @@ try {
   assert.equal(raceLoan.assignedAgentId, fixture.replacementAgent.id);
   assert.equal(raceLoan.totalCollected.toString(), '0');
   assert.equal(raceLoan.outstandingBalance.toString(), '110');
+  checkpoint = 'assigned preparation data after reassignment';
+  assert(
+    !(
+      await collections.getDueToday(
+        orgId,
+        assignedActor(fixture.agent),
+        '2026-10-14',
+      )
+    ).some((row) => row.loanId === fixture.raceLoan.id),
+  );
+  assert(
+    (
+      await collections.getDueToday(
+        orgId,
+        assignedActor(fixture.replacementAgent),
+        '2026-10-14',
+      )
+    ).some((row) => row.loanId === fixture.raceLoan.id),
+  );
   checkpoint = 'owned retry after reassignment';
   assert.equal(
     (await collections.recordCollection(orgId, fixture.agent.id, dto)).status,
@@ -1388,6 +1446,8 @@ try {
       concurrentReassignment:
         'committed without deadlock; old agent payment denied; totals unchanged',
       reassignedOwnedRetry: 'acknowledged without another payment',
+      offlinePreparationScope:
+        'only assigned agent receives due rows; tenant mismatch denied; reassignment removes old-agent rows',
       disabledCustomerUpdater: 'denied with unchanged customer',
       cashReconciliation:
         'carry-forward preserved for inactive staff; own handover verification denied',

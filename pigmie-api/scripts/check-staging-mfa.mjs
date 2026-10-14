@@ -114,6 +114,12 @@ try {
   assert.ok(session.data.session);
   const secondToken = session.data.session.access_token;
   assert.equal((await request(secondToken, 'staff')).status, 200);
+  checkpoint = 'offline assigned preparation authorization';
+  assert.equal((await request(firstToken, 'collections/offline-assigned')).status, 403);
+  await prisma.staff.update({ where: { id: staffId }, data: { role: 'agent' } });
+  assert.equal((await request(secondToken, 'collections/offline-assigned')).status, 200);
+  await prisma.staff.update({ where: { id: staffId }, data: { role: 'org_admin' } });
+  assert.equal((await request(secondToken, 'collections/offline-assigned')).status, 403);
   // A still-valid first-factor token remains insufficient after enrollment.
   assert.equal((await request(firstToken, 'staff')).status, 403);
   checkpoint = 'inactive staff denial';
@@ -122,6 +128,7 @@ try {
     data: { isActive: false },
   });
   assert.equal((await request(secondToken, 'staff')).status, 401);
+  assert.equal((await request(secondToken, 'collections/offline-assigned')).status, 401);
   await prisma.staff.update({
     where: { id: staffId },
     data: { isActive: true },
@@ -156,6 +163,7 @@ try {
     }),
   );
   assert.equal(revokedStatus, 401);
+  assert.equal((await request(secondToken, 'collections/offline-assigned')).status, 401);
   assert.equal((await request(otherToken, 'auth/me')).status, 401);
   checkpoint = 'lost-device recovery';
   // Trusted operator recovery: remove the lost factor, revoke sessions, require fresh enrollment.

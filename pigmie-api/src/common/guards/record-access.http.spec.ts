@@ -330,4 +330,36 @@ describe('HTTP record access (mocked database)', () => {
       .expect(403);
     expect(getDueToday).not.toHaveBeenCalled();
   });
+  it('serves agent preparation through the existing assigned due calculation', async () => {
+    await request(httpServer)
+      .get('/collections/offline-assigned?date=2026-10-14')
+      .set('Authorization', 'Bearer synthetic')
+      .expect(200);
+    expect(getDueToday).toHaveBeenCalledWith('org', actor, '2026-10-14');
+  });
+  it.each(['org_admin', 'branch_manager', 'accountant'] as const)(
+    'denies %s preparation so a role change cannot broaden the cached list',
+    async (role) => {
+      actor = { ...actor, role };
+      await request(httpServer)
+        .get('/collections/offline-assigned')
+        .set('Authorization', 'Bearer synthetic')
+        .expect(403);
+      expect(getDueToday).not.toHaveBeenCalled();
+    },
+  );
+  it('does not allow offline preparation without an authenticated MFA session', async () => {
+    await request(httpServer).get('/collections/offline-assigned').expect(401);
+    jest.mocked(verifySupabaseToken).mockResolvedValue({
+      sub: '00000000-0000-4000-8000-000000000098',
+      session_id: '00000000-0000-4000-8000-000000000099',
+      role: 'authenticated',
+      aal: 'aal1',
+    });
+    await request(httpServer)
+      .get('/collections/offline-assigned')
+      .set('Authorization', 'Bearer synthetic')
+      .expect(403);
+    expect(getDueToday).not.toHaveBeenCalled();
+  });
 });

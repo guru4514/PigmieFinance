@@ -1,5 +1,15 @@
 # Web and device recovery verification — 11 October 2026
 
+## 14 October continuation
+
+The count-only cold-start boundary below describes the earlier implementation.
+Prepared agents now have a separate bounded offline assigned-data/capture route;
+other application roles/routes still require current server profile verification.
+See [backlog-14 verification](OFFLINE_FIELD_WORK_VERIFICATION.md) for account/session
+bounds, retained conflict summaries, actual desktop restart/two-tab/storage-failure
+evidence and the distinct outstanding physical-device gates. The original outbox
+is preserved. Desktop results are not Android/iOS or device-loss proof.
+
 ## Implemented protections
 
 - Offline cold start opens the cached application shell and a recovery screen. It shows only the number of queued collections belonging to the local session's identity. It does not reconstruct staff roles, display borrower/payment details, permit collection creation, or synchronize without fresh server authorization.

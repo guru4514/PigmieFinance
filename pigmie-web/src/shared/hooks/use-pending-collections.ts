@@ -49,10 +49,16 @@ export function usePendingCollections() {
     void refresh();
     window.addEventListener(QUEUE_CHANGED_EVENT, refresh);
     window.addEventListener("focus", refresh);
+    const channel =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel(QUEUE_CHANGED_EVENT)
+        : null;
+    if (channel) channel.onmessage = refresh;
     return () => {
       active = false;
       window.removeEventListener(QUEUE_CHANGED_EVENT, refresh);
       window.removeEventListener("focus", refresh);
+      channel?.close();
     };
   }, [owner, ownerKey]);
 

@@ -2,6 +2,12 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Bounded offline assigned collections — latest continuation
+
+Backlog 14 now has explicit online agent preparation, minimal account/org/staff-bound assigned data, installed-shell/storage readiness, limited offline cash capture, durable original outbox recording and visible retained conflicts. Access ends at session expiry, eight hours or Indian midnight, whichever is first. Known authorization denial or write failure disables preparation without deleting saved payments. Every server synchronization still enforces MFA, revocation, current assignment and exact original replay; local readiness is never a server credential. Native remains deferred.
+
+Backend **567 tests / 44 suites**, web **110 tests / 12 files**, both builds and web lint passed. Desktop service-worker cold start/new recording/full restart, account switching, expired sessions, upgrade and simulated storage loss passed; real two-tab local exclusion, cross-tab updates and synchronization locks plus injected disk-write failure passed. Live staging assigned-data/reassignment, original replay, lost acknowledgement, private evidence/financial races and actual provider MFA/revocation passed with cleanup verified. Normal staging output was restored. Read [offline field verification](OFFLINE_FIELD_WORK_VERIFICATION.md) for exact evidence and test-run corrections. Physical Android/iOS, power loss, OS eviction, operator/device recovery and independent off-site/hosted recovery remain open. This completes a web increment, not the entire field-use or release gate.
+
 ## Authoritative integrated loan preview — latest continuation
 
 Backlog 13 now has an integrated server preview sharing the existing current actor/customer/product permissions, locked product admission and exact schedule generator with application creation/disbursement. Reviewed submissions compare recalculated fingerprints under the product lock; changed terms require a fresh review. Estimated start dates are not persisted as final loan dates, and final disbursement uses the saved immutable contract. Desktop/mobile calculator links were removed only after the integrated flow passed; its route/calculation code remain available.
