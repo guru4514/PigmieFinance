@@ -22,12 +22,25 @@ const allowed = [
 ];
 
 export function validateStaging(config, runtime = {}) {
-  for (const key of ['STAFF_INVITATIONS_ENABLED', 'STAGING_EMAIL_PROVIDER_VERIFIED']) {
-    if (config[key] !== undefined && !['true', 'false'].includes(config[key])) throw new Error('Staging email gates must be explicit booleans.');
+  for (const key of [
+    'STAFF_INVITATIONS_ENABLED',
+    'STAGING_EMAIL_PROVIDER_VERIFIED',
+  ]) {
+    if (config[key] !== undefined && !['true', 'false'].includes(config[key]))
+      throw new Error('Staging email gates must be explicit booleans.');
   }
   if (config.STAFF_INVITATIONS_ENABLED === 'true') {
-    const recipients = (config.STAGING_STAFF_INVITATION_RECIPIENTS ?? '').split(',').map(value => value.trim());
-    if (config.STAGING_EMAIL_PROVIDER_VERIFIED !== 'true' || recipients.length > 5 || recipients.some(value => !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(value))) throw new Error('Staging account email requires provider verification and one to five approved mailboxes.');
+    const recipients = (config.STAGING_STAFF_INVITATION_RECIPIENTS ?? '')
+      .split(',')
+      .map((value) => value.trim());
+    if (
+      config.STAGING_EMAIL_PROVIDER_VERIFIED !== 'true' ||
+      recipients.length > 5 ||
+      recipients.some((value) => !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(value))
+    )
+      throw new Error(
+        'Staging account email requires provider verification and one to five approved mailboxes.',
+      );
   }
   const ref = config.STAGING_PROJECT_REF;
   let runtimeRef;
@@ -179,7 +192,7 @@ export function stagingProcessEnvironment(
       ].includes(key.toUpperCase()),
     ),
   );
-  if (command === 'web')
+  if (['web', 'web-build'].includes(command))
     return {
       ...safeSystem,
       APP_ENV: 'staging',
@@ -188,7 +201,7 @@ export function stagingProcessEnvironment(
           (key) => [key, webEnv[key]],
         ),
       ),
-      NODE_ENV: 'development',
+      NODE_ENV: command === 'web-build' ? 'production' : 'development',
     };
   if (command === 'start') {
     if (!validated.RUNTIME_DATABASE_URL)
@@ -230,8 +243,12 @@ export function stagingProcessEnvironment(
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const command = process.argv[2] ?? 'check';
-    if (!['check', 'start', 'status', 'web', 'diff'].includes(command))
-      throw new Error('Use check, start, status, web or diff.');
+    if (
+      !['check', 'start', 'status', 'web', 'web-build', 'diff'].includes(
+        command,
+      )
+    )
+      throw new Error('Use check, start, status, web, web-build or diff.');
     const config = parse(readFileSync(configPath));
     let runtime = {};
     try {
@@ -241,7 +258,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     const validated = validateStaging(config, runtime);
     const webEnv = {};
-    if (command === 'web') {
+    if (['web', 'web-build'].includes(command)) {
       const publicKey = config.STAGING_PUBLIC_KEY ?? '';
       if (!publicKey.startsWith('sb_publishable_')) {
         let claims;
@@ -285,12 +302,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           ].includes(key.toUpperCase()),
         ),
       );
-      const script =
-        command === 'web'
-          ? 'node_modules/vite/bin/vite.js'
-          : command === 'start'
-            ? 'dist/main.js'
-            : 'node_modules/prisma/build/index.js';
+      const script = ['web', 'web-build'].includes(command)
+        ? 'node_modules/vite/bin/vite.js'
+        : command === 'start'
+          ? 'dist/main.js'
+          : 'node_modules/prisma/build/index.js';
       const args =
         command === 'status'
           ? ['migrate', 'status']
@@ -305,26 +321,45 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
                 '--output',
                 '../docs/STAGING_SCHEMA_DIFF.sql',
               ]
-            : command === 'web'
-              ? [
-                  '--mode',
-                  'staging',
-                  '--port',
-                  '5174',
-                  '--strictPort',
-                  '--host',
-                  '127.0.0.1',
-                ]
-              : [];
-      const child = spawn(process.execPath, [script, ...args], {
-        cwd:
-          command === 'web'
-            ? fileURLToPath(new URL('../../pigmie-web/', import.meta.url))
-            : root,
+            : command === 'web-build'
+              ? ['build', '--mode', 'staging']
+              : command === 'web'
+                ? [
+                    '--mode',
+                    'staging',
+                    '--port',
+                    '5174',
+                    '--strictPort',
+                    '--host',
+                    '127.0.0.1',
+                  ]
+                : [];
+      const launchOptions = {
+        cwd: ['web', 'web-build'].includes(command)
+          ? fileURLToPath(new URL('../../pigmie-web/', import.meta.url))
+          : root,
         stdio: 'inherit',
         shell: false,
         env: stagingProcessEnvironment(validated, command, system, webEnv),
-      });
+      };
+      if (command === 'web-build') {
+        await new Promise((resolve, reject) => {
+          const typecheck = spawn(
+            process.execPath,
+            ['node_modules/typescript/bin/tsc', '-b'],
+            launchOptions,
+          );
+          typecheck.on('error', () =>
+            reject(new Error('Staging browser type checking could not start.')),
+          );
+          typecheck.on('exit', (code) =>
+            code === 0
+              ? resolve()
+              : reject(new Error('Staging browser type checking failed.')),
+          );
+        });
+      }
+      const child = spawn(process.execPath, [script, ...args], launchOptions);
       child.on('error', () => {
         console.error('Staging process could not start.');
         process.exitCode = 1;

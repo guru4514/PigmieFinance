@@ -51,3 +51,15 @@ Unknown attempts cannot be resent through this UI. Preserve evidence, review pro
 This narrowly handles a verified rejection before provider invitation/send state was recorded. It cannot resolve recovery attempts, acknowledged requests, ambiguous failures or successful sends. Independent immutable delivery monitoring remains broader backlog work.
 
 The resolution is stored as `staff.accountSetup.rejected` in the existing tenant audit table, bound to the latest attempt identifier. It is separate from the preserved provider journal. A fresh request uses the existing journal/send mechanism and cannot inherit a previous attempt's review. Verification and the two real rejected sends are recorded in the latest release checkpoint; no actual delivery is claimed.
+
+## Staging browser-target correction — design
+
+1. Access: local staging operator build only; existing user/MFA admission unchanged.
+2. Modification: compiled public browser settings and truthful recovery acknowledgement; no account or financial mutations.
+3. Forgery: staging mode requires the isolated launcher environment; launcher validates the fixed project and public-key role.
+4. Malicious client: public settings grant no server privileges; normal tenant/current actor/MFA checks remain authoritative.
+5. Database: build receives no database connections or operator/runtime credentials.
+6. Secrets: only the three approved public browser settings enter build; secret/provider values are excluded. Artifact verification prints booleans/status only.
+7. Expiry: a rebuild cannot restore an expired or wrong-project session; recovery still requires a new valid provider link.
+8. Concurrency: builds are serialized and type checking completes before asset replacement; no automatic email requests.
+9. Failure: staging mode without supplied isolated settings fails before compiling; build/check failure is reported rather than claiming readiness. Inbox delivery is not inferred from request acknowledgement.

@@ -118,12 +118,12 @@ export function LoginPage() {
                       return;
                     }
                     try {
-                      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+                      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
                         redirectTo: window.location.origin + '/update-password',
                       });
                       if (resetError) throw resetError;
                       setError('');
-                      alert('Password reset email sent! Check your inbox.');
+                      alert('Password recovery requested. If this address has an eligible account, check its inbox and spam for a new recovery email. Delivery is not confirmed. Use the exact email address saved for your staff account.');
                     } catch (err: any) {
                       setError(err?.message || 'Failed to send reset email');
                     }

@@ -5,7 +5,13 @@ import path from 'path';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  if (mode === 'staging' && (
+    process.env.APP_ENV !== 'staging' ||
+    !process.env.VITE_SUPABASE_URL || !process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.VITE_API_URL !== 'http://localhost:3001/api/v1'
+  )) throw new Error('Use the isolated staging launcher: node ../pigmie-api/scripts/staging.mjs web-build');
+  return {
   // The staging launcher supplies all browser settings; do not load runtime .env files.
   envDir: process.env.APP_ENV === 'staging' ? false : undefined,
   plugins: [
@@ -47,4 +53,5 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  };
 });

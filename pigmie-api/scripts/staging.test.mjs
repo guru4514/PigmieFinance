@@ -208,13 +208,64 @@ test('legacy service JWT must name this project and service role', () => {
 });
 
 test('staging account email requires verification and exact bounded recipients', () => {
-  const approved = { ...config(), STAFF_INVITATIONS_ENABLED: 'true', STAGING_EMAIL_PROVIDER_VERIFIED: 'true', STAGING_STAFF_INVITATION_RECIPIENTS: 'approved@example.test' };
+  const approved = {
+    ...config(),
+    STAFF_INVITATIONS_ENABLED: 'true',
+    STAGING_EMAIL_PROVIDER_VERIFIED: 'true',
+    STAGING_STAFF_INVITATION_RECIPIENTS: 'approved@example.test',
+  };
   assert.equal(validateStaging(approved).STAFF_INVITATIONS_ENABLED, 'true');
-  for (const override of [{ STAGING_EMAIL_PROVIDER_VERIFIED: 'false' }, { STAGING_STAFF_INVITATION_RECIPIENTS: '*' }, { STAGING_STAFF_INVITATION_RECIPIENTS: '' }, { STAFF_INVITATIONS_ENABLED: 'yes' }]) assert.throws(() => validateStaging({ ...approved, ...override }));
-  const valid = validateStaging({ ...approved, RUNTIME_DATABASE_URL: restricted });
+  for (const override of [
+    { STAGING_EMAIL_PROVIDER_VERIFIED: 'false' },
+    { STAGING_STAFF_INVITATION_RECIPIENTS: '*' },
+    { STAGING_STAFF_INVITATION_RECIPIENTS: '' },
+    { STAFF_INVITATIONS_ENABLED: 'yes' },
+  ])
+    assert.throws(() => validateStaging({ ...approved, ...override }));
+  const valid = validateStaging({
+    ...approved,
+    RUNTIME_DATABASE_URL: restricted,
+  });
   const api = stagingProcessEnvironment(valid, 'start');
-  assert.equal(api.STAGING_STAFF_INVITATION_RECIPIENTS, 'approved@example.test');
+  assert.equal(
+    api.STAGING_STAFF_INVITATION_RECIPIENTS,
+    'approved@example.test',
+  );
   const browser = stagingProcessEnvironment(valid, 'web');
   assert.equal(browser.STAGING_STAFF_INVITATION_RECIPIENTS, undefined);
   assert.equal(browser.STAFF_INVITATIONS_ENABLED, undefined);
+});
+
+test('staging browser build inherits only public settings and excludes ambient targets', () => {
+  const valid = validateStaging(config());
+  const publicEnv = {
+    VITE_SUPABASE_URL: valid.SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: 'sb_publishable_dummy',
+    VITE_API_URL: 'http://localhost:3001/api/v1',
+  };
+  const env = stagingProcessEnvironment(
+    valid,
+    'web-build',
+    {
+      PATH: 'dummy',
+      VITE_SUPABASE_URL: 'https://wrong.test',
+      SUPABASE_SERVICE_ROLE_KEY: 'dummy-secret',
+      DATABASE_URL: 'dummy-owner',
+    },
+    publicEnv,
+  );
+  assert.equal(env.APP_ENV, 'staging');
+  assert.equal(env.NODE_ENV, 'production');
+  assert.equal(env.VITE_SUPABASE_URL, publicEnv.VITE_SUPABASE_URL);
+  assert.equal(env.VITE_SUPABASE_ANON_KEY, publicEnv.VITE_SUPABASE_ANON_KEY);
+  assert.equal(env.VITE_API_URL, publicEnv.VITE_API_URL);
+  for (const key of [
+    'DATABASE_URL',
+    'DIRECT_URL',
+    'RUNTIME_DATABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'PII_ENCRYPTION_KEY',
+    'DOTENV_CONFIG_PATH',
+  ])
+    assert.equal(key in env, false);
 });
