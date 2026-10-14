@@ -2,6 +2,10 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Operator account setup — 15 October
+
+A user-approved alias was provisioned as one active Test Agent in the requested staging organization using the existing service and validated restricted runtime. Independent identity/tenant/uniqueness and preservation of both original accounts were verified; operator provenance was audited. This is a saved staff account, not completed sign-in activation: confirmation is pending, invitation delivery remains disabled and no branch/loan was assigned. No credentials or personal identifiers enter this checkpoint. Provider sender/redirect and recipient password/MFA acceptance remain open; no application-code or financial-data changes occurred in this operation.
+
 ## Fast recording, truthful receipts and bounded staging invitations — latest continuation
 
 Cash entry now avoids automatic GPS delay and keeps evidence optional. Saved payments open clearly provisional acknowledgements; confirmed receipts retain exact original server references and remain visible after the due row disappears. English/Hindi receipt labels/help, Indian dates, reopenable own offline acknowledgements, reversed-record warnings and exact server PDF fields are implemented. No-payment loans and missing balances cannot become fabricated receipts. Existing payment/outbox IDs, assignments and server MFA checks are preserved.
