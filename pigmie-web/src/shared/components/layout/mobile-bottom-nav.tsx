@@ -47,9 +47,9 @@ export function MobileBottomNav() {
     { title: 'Cash Deposits', translationKey: 'nav.cashDeposits', href: '/app/cash-deposits', icon: Wallet, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
     { title: 'Approvals', translationKey: 'nav.approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'] },
     { title: 'Reports', translationKey: 'nav.reports', href: '/app/reports', icon: FileText, roles: ['org_admin', 'branch_manager', 'accountant'] },
-    { title: 'Staff', translationKey: 'nav.staff', href: '/app/staff', icon: UserCog, roles: ['org_admin'] },
+    { title: 'Staff', translationKey: 'nav.staff', href: '/app/staff', icon: UserCog, roles: ['org_admin', 'branch_manager'] },
     { title: 'Branches', translationKey: 'nav.branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin'] },
-    { title: 'Audit Logs', translationKey: 'nav.auditLogs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin', 'accountant'] },
+    { title: 'Audit Logs', translationKey: 'nav.auditLogs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin'] },
     { title: 'Settings', translationKey: 'nav.settings', href: '/app/settings', icon: Settings, roles: ['org_admin'] },
   ];
 

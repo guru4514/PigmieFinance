@@ -1,6 +1,6 @@
 # Isolated staging setup
 
-Status: the separate hosted project is configured and verified in Mumbai on 2026-10-11: `sjelnxrlkrvwjcgqbvre`, under the existing PigmieFinance organization. Four migrations are applied and Prisma's schema diff is empty. The ignored local configuration contains staging credentials and a fresh encryption key. See `STAGING_VERIFICATION.md` for live checks and remaining limitations.
+Status: the separate hosted project is configured and verified in Mumbai: `sjelnxrlkrvwjcgqbvre`, under the existing PigmieFinance organization. Nine migrations are applied with exact checksums; original history/data were preserved. The API uses a separately verified restricted login. The ignored local configuration contains staging credentials and a fresh encryption key. See [runtime rollout](RUNTIME_ROLLOUT_VERIFICATION.md) for current evidence; the original four-migration checks in `STAGING_VERIFICATION.md` are historical.
 
 Requested project: `pigmie-finance-staging`, in the existing organization that owns `yvxtkzxqaqkhyntdszcu`, using Mumbai where available (Singapore fallback). Select a free plan only; do not upgrade or pause/delete another project to make room without user instructions. The current project is excluded by the launcher regardless of whether it is called development or production.
 
@@ -36,7 +36,7 @@ The API uses port 3001 and the web uses port 5174. Startup uses an explicit envi
 
 `check` validates local isolation and verified-TLS settings without contacting the provider. `status` reads migration state; `diff` writes a read-only schema comparison to `docs/STAGING_SCHEMA_DIFF.sql`. These commands do not apply migrations. The separate `deploy-staging.mjs` helper is constrained to this exact staging project and expected migration history, with a transactional rollback check before deployment. It is not a generic deployment command and must not be reused for production. No database-reset command is exposed.
 
-The supplied public CA certificate came from the official staging dashboard's download link. Runtime `DATABASE_URL` uses `sslmode=verify-full` and `sslrootcert`; Prisma tooling `DIRECT_URL` uses `sslmode=require`, `sslaccept=strict` and `sslcert`. Absolute certificate paths must be updated if this checkout moves. Certificate verification is required by the launcher.
+The supplied public CA certificate came from the official staging dashboard's download link. Restricted `RUNTIME_DATABASE_URL` uses `sslmode=verify-full` and `sslrootcert`; the API also pins certificate verification in its database adapter. Operator `DATABASE_URL` and `DIRECT_URL` are maintenance-only and are excluded from API startup. Prisma tooling `DIRECT_URL` uses `sslmode=require`, `sslaccept=strict` and `sslcert`. Absolute certificate paths must be updated if this checkout moves, and the public certificate must accompany a hosted API deployment. Certificate verification is required by the launcher.
 
 ## Required before staging migration deployment
 

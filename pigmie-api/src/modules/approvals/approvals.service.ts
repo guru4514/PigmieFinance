@@ -34,7 +34,7 @@ export class ApprovalsService {
     tx: Prisma.TransactionClient,
     organizationId: string,
     id: string,
-    lock = false,
+    lock = true,
   ): Promise<StaffUser> {
     if (lock)
       await tx.$queryRaw`SELECT id FROM staff WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
@@ -265,6 +265,10 @@ export class ApprovalsService {
     if (!request) throw new NotFoundException('Approval request not found');
     if (request.status !== 'pending')
       throw new BadRequestException('Approval request is not pending');
+    if (request.submittedById === staffId)
+      throw new ForbiddenException(
+        'Another authorized staff member must review this request',
+      );
     return { actor, request };
   }
 

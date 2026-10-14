@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Input } from '@/shared/components/ui/input';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '@/shared/hooks/use-auth';
 
 const roleIcons: Record<string, React.ElementType> = {
   org_admin: Shield,
@@ -70,7 +71,7 @@ function StaffRowActions({ member }: { member: StaffMember }) {
 
   return (
     <>
-      <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+      <RoleGate allowedRoles={['org_admin']}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted">
@@ -168,6 +169,8 @@ function StaffRowActions({ member }: { member: StaffMember }) {
 }
 
 export function StaffPage() {
+  const { user } = useAuth();
+  const canManageStaff = user?.userType === 'staff' && user.role === 'org_admin';
   const { t } = useTranslation();
   const { data: staffResponse, isLoading, error } = useStaff();
   const staff = staffResponse?.data || [];
@@ -197,7 +200,7 @@ export function StaffPage() {
             Manage your organization's staff members and their roles.
           </p>
         </div>
-        <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+        <RoleGate allowedRoles={['org_admin']}>
           <Button className="shrink-0 gap-2" asChild>
             <Link to="/app/staff/new">
               <Plus className="h-4 w-4" />
@@ -216,9 +219,9 @@ export function StaffPage() {
             <EmptyState
               icon={Users}
               title="No staff members yet"
-              description="Add your first staff member to start managing your organization."
-              actionLabel="Add Staff Member"
-              actionHref="/app/staff/new"
+              description={canManageStaff ? 'Add your first staff member to start managing your organization.' : 'No staff members are available in your branch.'}
+              actionLabel={canManageStaff ? 'Add Staff Member' : undefined}
+              actionHref={canManageStaff ? '/app/staff/new' : undefined}
             />
           ) : (
             <div className="rounded-md border border-border">

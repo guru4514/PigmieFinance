@@ -94,6 +94,6 @@ export class ReportsController {
   @Roles('org_admin')
   async getBranchComparison(@CurrentUser() user: AuthenticatedUser) {
     if (user.type !== 'staff') throw new ForbiddenException();
-    return this.reportsService.getBranchComparison(user.organizationId);
+    return this.reportsService.getBranchComparison(user.organizationId, user);
   }
 }

@@ -6,11 +6,13 @@ on:
       - main
     paths:
       - 'pigmie-api/**'
+      - '.github/workflows/ci-api.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'pigmie-api/**'
+      - '.github/workflows/ci-api.yml'
 
 jobs:
   build:

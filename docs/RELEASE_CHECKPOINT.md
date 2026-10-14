@@ -2,6 +2,12 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Reports, scheduled operations and navigation — latest continuation
+
+Current management report roles are reread and locked; branch comparison checks current administrator access. Report populations/dates/loan assignment and CSV formula protection are corrected. Approval submitters cannot review their own requests. Agent import and staff/audit navigation now match retained API permissions. Production startup requires an explicit HTTPS origin; API CI observes its own workflow edits and web CI runs lint.
+
+The scheduled job now processes later installments on defaulted loans and repairs fully paid stale overdue rows before default evaluation. Real staging testing found and corrected an invalid `system` value in the INET audit field. Two-worker/payment overlap, reversal, Indian midnight, 90/91-day classification and restart replay passed with unchanged zero-fee totals and verified cleanup. Restricted staging report/approval queries also passed. Backend **535 tests / 43 suites**, web **83 tests / 10 files**, builds, focused lint and **18 secret/configuration tests** passed. See [access verification](REMAINING_ACCESS_VERIFICATION.md), [scheduled verification](SCHEDULED_JOB_VERIFICATION.md) and [remaining release actions](REMAINING_RELEASE_ACTIONS.md). These increments do not establish hosted deployment, independent off-site/escrow/hosted recovery, physical devices, business eligibility/policies or historical source reconciliation.
+
 ## Runtime isolation — latest verified increment
 
 Final checks: backend/web builds and focused lint passed, retaining five existing web warnings. All 18 secret/staging-configuration tests passed; source and Git-index credential scans are required for the local checkpoint. Actual staging loan-product actor/permission/bounds races passed with synthetic cleanup verified.
@@ -38,12 +44,12 @@ All staging fixtures, uploaded objects, temporary fixture buckets and provider i
 
 ## Release work still open
 
-1. Privileged backend least privilege, transaction-timeout reliability and remaining service/assignment races. The identified development schema/history baseline discrepancy is closed as recorded above.
+1. Hosted API runtime-secret/build rollout, transaction-timeout reliability and remaining service/assignment races. Local development/staging least privilege and the identified schema/history baseline discrepancy are verified as recorded above.
 2. Private collection evidence: new outbox uploads use scoped private grants and retain evidence for retry. Staging direct browser-role access is restricted and signed operations were verified. Historical public objects/URL-only queues, development storage controls, content inspection and real device recovery remain open. See the four-priority progress document for current evidence.
 3. Real offline cold start, account switching, storage eviction/recovery and service-worker upgrade against staging.
 4. MFA browser recovery/revocation experience and operator identity policy; invitation delivery safety; independent durable provisioning journal/audit and monitoring.
 5. Scheduled fee/job concurrency, historical reconciliation, report business definitions, audit coverage/retention and closure policy validation.
-6. Four high production dependency audit findings in Prisma's chain, build-tooling advisories, coordinated secret-bearing Git history cleanup, retained encrypted copies and remote secret-store verification.
+6. The dated dependency assessment records four distinct unresolved advisories across three underlying packages; build-tooling advisories, coordinated secret-bearing Git history cleanup, retained encrypted copies and remote secret-store verification remain open.
 
 Moving the Prisma CLI to development dependencies did not remove the audit findings because it remains reachable through the client's peer dependency. Installed package versions were unchanged across 950 compared entries; no forced downgrade or unsafe override was applied.
 

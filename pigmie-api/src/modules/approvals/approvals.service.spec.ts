@@ -139,6 +139,21 @@ function harness() {
 }
 
 describe('Approval scope and atomic financial execution', () => {
+  it.each(['approve', 'reject'] as const)(
+    'requires a different reviewer for %s even when the submitter is an administrator',
+    async (action) => {
+      const fixture = harness();
+      fixture.request.submittedById = user.id;
+      const review =
+        action === 'approve'
+          ? fixture.service.approve('org', 'request', user.id)
+          : fixture.service.reject('org', 'request', user.id, {});
+      await expect(review).rejects.toThrow(ForbiddenException);
+      expect(fixture.reverse).not.toHaveBeenCalled();
+      expect(fixture.tx.approvalRequest.update).not.toHaveBeenCalled();
+      expect(fixture.state()).toEqual({ status: 'pending', actionCount: 0 });
+    },
+  );
   it('commits the action and approval in one transaction and returns the result', async () => {
     const fixture = harness();
     await expect(

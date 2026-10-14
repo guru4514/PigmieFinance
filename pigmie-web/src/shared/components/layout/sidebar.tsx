@@ -48,7 +48,7 @@ const navGroups: NavGroup[] = [
   {
     label: 'Management',
     items: [
-      { title: 'Staff', href: '/app/staff', icon: UserCog, roles: ['org_admin'], translationKey: 'nav.staff' },
+      { title: 'Staff', href: '/app/staff', icon: UserCog, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.staff' },
       { title: 'Branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin'], translationKey: 'nav.branches' },
       { title: 'Loan Products', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.loanProducts' },
       { title: 'Approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.approvals' },
@@ -58,7 +58,7 @@ const navGroups: NavGroup[] = [
     label: 'Insights',
     items: [
       { title: 'Reports', href: '/app/reports', icon: FileText, roles: ['org_admin', 'branch_manager', 'accountant'], translationKey: 'nav.reports' },
-      { title: 'Audit Logs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin', 'accountant'], translationKey: 'nav.auditLogs' },
+      { title: 'Audit Logs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin'], translationKey: 'nav.auditLogs' },
     ]
   },
   {

@@ -30,7 +30,9 @@ function harness() {
     loan: {
       findMany: jest.fn().mockResolvedValue([{ id: 'loan' }]),
       findFirst: jest.fn(() =>
-        Promise.resolve(loan.status === 'active' ? loan : null),
+        Promise.resolve(
+          ['active', 'defaulted'].includes(loan.status) ? loan : null,
+        ),
       ),
       update: jest.fn(
         ({
@@ -56,9 +58,12 @@ function harness() {
       ),
     },
     loanSchedule: {
-      findMany: jest.fn(() =>
+      findMany: jest.fn(({ where }: { where: { dueDate: { lt: Date } } }) =>
         Promise.resolve(
-          ['pending', 'partially_paid'].includes(row.status) ? [row] : [],
+          ['pending', 'partially_paid', 'overdue'].includes(row.status) &&
+            row.dueDate < where.dueDate.lt
+            ? [row]
+            : [],
         ),
       ),
       update: jest.fn(
@@ -257,7 +262,7 @@ describe('Active overdue job', () => {
     expect(h.tx.loan.findMany).toHaveBeenCalledWith({
       where: {
         organizationId: 'org',
-        status: 'active',
+        status: { in: ['active', 'defaulted'] },
         schedule: {
           some: {
             dueDate: { lt: new Date('2026-02-01') },
@@ -271,7 +276,7 @@ describe('Active overdue job', () => {
       where: {
         loanId: 'loan',
         dueDate: { lt: new Date('2026-02-01') },
-        status: { in: ['pending', 'partially_paid'] },
+        status: { in: ['pending', 'partially_paid', 'overdue'] },
       },
       orderBy: { installmentNumber: 'asc' },
     });
@@ -287,5 +292,65 @@ describe('Active overdue job', () => {
     const h = harness();
     h.service.archiveOldAuditLogs();
     expect(h.prisma.auditLog.deleteMany).not.toHaveBeenCalled();
+  });
+  it('continues classifying later installments on a defaulted loan without another default event', async () => {
+    const h = harness();
+    h.loan().status = 'defaulted';
+    h.row().dueDate = new Date('2025-10-01');
+    await Promise.all([
+      h.service.markOverdueInstallments(),
+      h.service.markOverdueInstallments(),
+    ]);
+    expect(h.row().status).toBe('overdue');
+    expect(h.markers()).toEqual(['loan_schedule.overdue']);
+    expect(h.tx.loan.update).not.toHaveBeenCalled();
+  });
+  it('repairs fully paid overdue rows before evaluating default', async () => {
+    const h = harness();
+    h.row().status = 'overdue';
+    h.row().dueDate = new Date('2025-10-01');
+    h.row().paidAmount = d(110);
+    await h.service.markOverdueInstallments();
+    expect(h.row().status).toBe('paid');
+    expect(h.loan().status).toBe('active');
+    expect(h.markers()).toEqual([]);
+  });
+  it('leaves installments due today pending until the Indian date changes', async () => {
+    const h = harness();
+    h.row().dueDate = new Date('2026-02-01');
+    await h.service.markOverdueInstallments(
+      new Date('2026-02-01T18:29:59.999Z'),
+    );
+    expect(h.row().status).toBe('pending');
+    await h.service.markOverdueInstallments(
+      new Date('2026-02-01T18:30:00.000Z'),
+    );
+    expect(h.row().status).toBe('overdue');
+    expect(h.markers()).toEqual(['loan_schedule.overdue']);
+  });
+  it('does not default at exactly 90 days, then records one default after 91 days', async () => {
+    const h = harness();
+    h.row().dueDate = new Date('2025-11-03');
+    await h.service.markOverdueInstallments(new Date('2026-02-01T00:00:00Z'));
+    expect(h.loan().status).toBe('active');
+    await Promise.all([
+      h.service.markOverdueInstallments(new Date('2026-02-02T00:00:00Z')),
+      h.service.markOverdueInstallments(new Date('2026-02-02T00:00:00Z')),
+    ]);
+    expect(h.loan().status).toBe('defaulted');
+    expect(
+      h.markers().filter((action) => action === 'loan.defaulted'),
+    ).toHaveLength(1);
+  });
+  it('rechecks a loan closed by payment after candidate enumeration', async () => {
+    const h = harness();
+    h.tx.$executeRaw.mockImplementationOnce(() => {
+      h.loan().status = 'closed';
+      return Promise.resolve(1);
+    });
+    await h.service.markOverdueInstallments();
+    expect(h.row().status).toBe('pending');
+    expect(h.markers()).toEqual([]);
+    expect(h.tx.loanSchedule.update).not.toHaveBeenCalled();
   });
 });

@@ -92,6 +92,98 @@ function harness() {
   };
 }
 describe('Report identity and scope', () => {
+  it.each(['efficiency', 'performance', 'branches'])(
+    'denies a downgraded administrator before %s data is queried',
+    async (report) => {
+      const { service, tx } = harness();
+      const staleAdmin: StaffUser = { ...agent, role: 'org_admin' };
+      const calls = {
+        efficiency: () =>
+          service.getCollectionEfficiency('org', {}, staleAdmin),
+        performance: () => service.getAgentPerformance('org', staleAdmin),
+        branches: () => service.getBranchComparison('org', staleAdmin),
+      };
+      await expect(calls[report as keyof typeof calls]()).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      const [strings, ...values] = tx.$queryRaw.mock.calls[0];
+      expect(Prisma.sql(strings, ...values).text).toContain('FOR SHARE');
+    },
+  );
+  it('scopes efficiency to installment due dates in India and current loan assignments', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-10-31T19:00:00Z'));
+    try {
+      const { service, tx } = harness();
+      tx.staff.findUnique.mockResolvedValue({
+        id: agent.id,
+        role: 'accountant',
+        branchId: null,
+      });
+      await service.getCollectionEfficiency(
+        'org',
+        { dateFrom: '2026-10-01', dateTo: '2026-11-30' },
+        { ...agent, role: 'accountant' },
+      );
+      const [strings, ...values] =
+        tx.$queryRaw.mock.calls[tx.$queryRaw.mock.calls.length - 1];
+      const sql = Prisma.sql(strings, ...values);
+      expect(sql.values).toContainEqual(new Date('2026-10-01'));
+      expect(sql.values).toContainEqual(new Date('2026-11-01'));
+      expect(sql.text).toContain('GROUP BY l.assigned_agent_id');
+      expect(sql.text).not.toContain('CURRENT_DATE');
+      expect(sql.text).toContain("ls.status <> 'waived'");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it.each([
+    { dateFrom: '2026-02-30' },
+    { dateFrom: '2026-10-05', dateTo: '2026-10-01' },
+    { dateFrom: '2026-10-01T00:00:00Z' },
+    { groupBy: 'branch' as const },
+  ])(
+    'rejects unavailable efficiency filters %j instead of ignoring them',
+    async (query) => {
+      const { service, tx } = harness();
+      tx.staff.findUnique.mockResolvedValue({
+        id: agent.id,
+        role: 'org_admin',
+        branchId: null,
+      });
+      await expect(
+        service.getCollectionEfficiency('org', query, {
+          ...agent,
+          role: 'org_admin',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('defines branch counts consistently with overdue debt and actual agent roles', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-10-31T19:00:00Z'));
+    try {
+      const { service, tx } = harness();
+      tx.staff.findUnique.mockResolvedValue({
+        id: agent.id,
+        role: 'org_admin',
+        branchId: null,
+      });
+      await service.getBranchComparison('org', { ...agent, role: 'org_admin' });
+      const [strings, ...values] =
+        tx.$queryRaw.mock.calls[tx.$queryRaw.mock.calls.length - 1];
+      const sql = Prisma.sql(strings, ...values);
+      expect(sql.values).toContainEqual(new Date('2026-11-01'));
+      expect(sql.text).toContain('COUNT(DISTINCT ln.id)');
+      expect(sql.text).toContain('s.due_amount > s.paid_amount');
+      expect(sql.text).toContain("st.role = 'agent'");
+      expect(sql.text).toContain('col.collection_date <=');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   it('rejects negative portfolio balances even when the risk fraction looks valid', async () => {
     const { service, tx } = harness();
     tx.loan.findMany.mockResolvedValue([
@@ -102,7 +194,7 @@ describe('Report identity and scope', () => {
     await expect(service.getPortfolioAtRisk('org', agent)).rejects.toThrow(
       'reconciliation',
     );
-    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
   it('starts monthly receipts at the Indian calendar month boundary', async () => {
     jest.useFakeTimers();
@@ -235,7 +327,8 @@ describe('Report identity and scope', () => {
       expect(tenant.run).toHaveBeenCalledWith('org', expect.any(Function), {
         isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
       });
-      const [strings, ...values] = tx.$queryRaw.mock.calls[0];
+      const [strings, ...values] =
+        tx.$queryRaw.mock.calls[tx.$queryRaw.mock.calls.length - 1];
       const sql = Prisma.sql(strings, ...values);
       expect(sql.text).not.toContain('current_date');
       expect(sql.values).toContainEqual(new Date('2026-10-14'));
@@ -260,7 +353,8 @@ describe('Report identity and scope', () => {
     expect(tx.collection.findMany.mock.calls[0][0].where.collectedById).toBe(
       agent.id,
     );
-    const [strings, ...values] = tx.$queryRaw.mock.calls[0];
+    const [strings, ...values] =
+      tx.$queryRaw.mock.calls[tx.$queryRaw.mock.calls.length - 1];
     const sql = Prisma.sql(strings, ...values);
     expect(sql.text).toContain('l.assigned_agent_id');
     expect(sql.values).toContain(agent.id);
@@ -311,7 +405,7 @@ describe('Report identity and scope', () => {
         ForbiddenException,
       );
       expect(tx.loan.findMany).not.toHaveBeenCalled();
-      expect(tx.$queryRaw).not.toHaveBeenCalled();
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     },
   );
   it('denies missing staff instead of returning organization totals', async () => {
@@ -347,6 +441,24 @@ describe('Report identity and scope', () => {
       select: { id: true, fullName: true },
     });
   });
+  it.each(['\n=1+2', '   =1+2', '\uFEFF@SUM(1,2)'])(
+    'neutralizes spreadsheet formulas preceded by whitespace %j',
+    async (name) => {
+      const { service, tx } = harness();
+      tx.staff.findUnique.mockResolvedValue({
+        id: agent.id,
+        role: 'org_admin',
+        branchId: null,
+      });
+      tx.customer.findMany.mockResolvedValue([{ id: 'id', fullName: name }]);
+      expect(
+        await service.exportData('org', 'customers', {
+          ...agent,
+          role: 'org_admin',
+        }),
+      ).toBe(`id,fullName\n"id","'${name}"`);
+    },
+  );
   it('exports portfolio percentages from the same risk calculation', async () => {
     const { service, tx } = harness();
     tx.staff.findUnique.mockResolvedValue({

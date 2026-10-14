@@ -14,8 +14,8 @@ export class ScheduledTasksService {
   ) {}
 
   @Cron('0 1 * * *', { timeZone: 'Asia/Kolkata', waitForCompletion: true })
-  async markOverdueInstallments() {
-    const today = businessDate();
+  async markOverdueInstallments(now = new Date()) {
+    const today = businessDate(now);
     const threshold = new Date(today.getTime() - 90 * 86400000);
     const organizations = await this.prisma.$queryRaw<
       { id: string }[]
@@ -26,7 +26,7 @@ export class ScheduledTasksService {
           tx.loan.findMany({
             where: {
               organizationId: organization.id,
-              status: 'active',
+              status: { in: ['active', 'defaulted'] },
               schedule: {
                 some: {
                   dueDate: { lt: today },
@@ -48,16 +48,15 @@ export class ScheduledTasksService {
                   where: {
                     id: candidate.id,
                     organizationId: organization.id,
-                    status: 'active',
+                    status: { in: ['active', 'defaulted'] },
                   },
-                  include: { loanProduct: true },
                 });
                 if (!loan) return;
                 const rows = await tx.loanSchedule.findMany({
                   where: {
                     loanId: loan.id,
                     dueDate: { lt: today },
-                    status: { in: ['pending', 'partially_paid'] },
+                    status: { in: ['pending', 'partially_paid', 'overdue'] },
                   },
                   orderBy: { installmentNumber: 'asc' },
                 });
@@ -81,6 +80,9 @@ export class ScheduledTasksService {
                     });
                     continue;
                   }
+                  // Defaulted loans still receive payments and acquire new overdue rows.
+                  // Retain their classification while repairing stale paid row statuses.
+                  if (row.status === 'overdue') continue;
                   const marker = marked.has(row.id);
                   // Preserve evidence of legacy fees even when an old job wrote no audit marker.
                   const existingFee = row.dueAmount.gt(
@@ -108,7 +110,8 @@ export class ScheduledTasksService {
                           legacyFeeDetected: existingFee,
                           feePolicy: 'disabled_pending_versioned_terms',
                         },
-                        ipAddress: 'system',
+                        ipAddress: null,
+                        userAgent: 'Pigmie scheduled job',
                       },
                     });
                   }
@@ -120,7 +123,7 @@ export class ScheduledTasksService {
                     dueDate: { lt: threshold },
                   },
                 });
-                if (severelyOverdue > 0) {
+                if (loan.status === 'active' && severelyOverdue > 0) {
                   await tx.loan.update({
                     where: { id: loan.id },
                     data: { status: 'defaulted' },
@@ -135,7 +138,8 @@ export class ScheduledTasksService {
                       newValue: {
                         reason: 'Exceeded 90 days overdue threshold',
                       },
-                      ipAddress: 'system',
+                      ipAddress: null,
+                      userAgent: 'Pigmie scheduled job',
                     },
                   });
                 }

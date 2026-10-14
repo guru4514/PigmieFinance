@@ -2,6 +2,8 @@
 
 These checks remain release evidence requirements; source tests do not substitute for real device results. Use staging and synthetic accounts only. Never paste access tokens, passwords, recovery keys, signed links or customer data into evidence logs.
 
+Current evidence, 14 October: actual isolated desktop Chromium cold-start, full process restart, account-switch/back, service-worker upgrade and synthetic storage-loss exercises passed as recorded in [device verification](DEVICE_RECOVERY_VERIFICATION.md). These do not establish Android/iOS installed-PWA behavior. Actual isolated platform restore compared 52 development tables and 51 staging tables plus a private synthetic 67-byte PNG and bucket settings; ciphertext tamper/wrong-key checks passed. See [platform verification](PLATFORM_RECOVERY_VERIFICATION.md). Hosted provider/Auth/ACL restoration, independent off-site retrieval and key escrow remain open. Older matrix results below are historical where superseded by these records.
+
 | Scenario | Required evidence | Current result |
 | --- | --- | --- |
 | Fresh installed web app, connectivity lost before restart | App shell opens; access state is clear; saved owner queue is recoverable; no invented server confirmation | Profile query now attempts offline instead of remaining paused, times out after 10 seconds and offers retry without clearing queues; physical exercise remains open |

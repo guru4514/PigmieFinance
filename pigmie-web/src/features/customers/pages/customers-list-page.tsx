@@ -55,11 +55,13 @@ export const CustomersListPage = () => {
         </div>
         <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
           <div className="flex gap-2">
-            <Link to="/app/customers/import">
-              <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground">
-                {t('customers.importCsv')}
-              </Button>
-            </Link>
+            <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+              <Link to="/app/customers/import">
+                <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground">
+                  {t('customers.importCsv')}
+                </Button>
+              </Link>
+            </RoleGate>
             <Link to="/app/customers/new">
               <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
                 <Plus className="w-4 h-4" /> {t('customers.addCustomer')}

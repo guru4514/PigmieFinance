@@ -1,5 +1,7 @@
 # Operational gate verification
 
+Current update, 14 October 2026: migration 0009 and actual restricted logins are verified on development/staging. The inspector now separates maintenance access from runtime access, with runtime ownership/membership/BYPASSRLS and unscoped-read denial checked explicitly. See [runtime rollout](RUNTIME_ROLLOUT_VERIFICATION.md). Operator-login and dependent-runtime descriptions below record the pre-0009 findings; hosted secret-store rollout and independent off-site/hosted recovery remain open.
+
 ## Threat review and authorized boundaries
 
 1. Only an authorized operator can run fixed-project checks/deployment; no account or provider provisioning is implied.

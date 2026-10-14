@@ -16,5 +16,21 @@ export function validate(config: Record<string, unknown>) {
   const parsed = envSchema.safeParse(config);
   if (!parsed.success)
     throw new Error('Application configuration is incomplete or invalid');
+  if (config.NODE_ENV === 'production' && config.APP_ENV !== 'staging') {
+    try {
+      const origin = new URL(parsed.data.CORS_ORIGIN);
+      if (
+        origin.protocol !== 'https:' ||
+        origin.origin !== parsed.data.CORS_ORIGIN ||
+        origin.username ||
+        origin.password ||
+        origin.hostname.includes('*') ||
+        ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+      )
+        throw new Error();
+    } catch {
+      throw new Error('Production requires an explicit HTTPS web origin');
+    }
+  }
   return parsed.data;
 }

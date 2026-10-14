@@ -109,7 +109,7 @@ export function App() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="customers" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent', 'accountant']}><CustomersListPage /></ProtectedRoute>} />
         <Route path="customers/new" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent']}><CustomerFormPage /></ProtectedRoute>} />
-        <Route path="customers/import" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent']}><ImportCustomersPage /></ProtectedRoute>} />
+        <Route path="customers/import" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager']}><ImportCustomersPage /></ProtectedRoute>} />
         <Route path="customers/:id" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent', 'accountant']}><CustomerDetailPage /></ProtectedRoute>} />
         <Route path="customers/:id/edit" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent']}><CustomerFormPage /></ProtectedRoute>} />
         <Route path="loans" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent', 'accountant']}><LoansListPage /></ProtectedRoute>} />
@@ -125,7 +125,7 @@ export function App() {
         <Route path="reports/branch-comparison" element={<ProtectedRoute allowedRoles={['org_admin']}><BranchComparisonPage /></ProtectedRoute>} />
         <Route path="approvals" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager']}><ApprovalsPage /></ProtectedRoute>} />
         <Route path="staff" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager']}><StaffPage /></ProtectedRoute>} />
-        <Route path="staff/new" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager']}><StaffFormPage /></ProtectedRoute>} />
+        <Route path="staff/new" element={<ProtectedRoute allowedRoles={['org_admin']}><StaffFormPage /></ProtectedRoute>} />
         <Route path="audit-logs" element={<ProtectedRoute allowedRoles={['org_admin']}><AuditLogsPage /></ProtectedRoute>} />
         <Route path="settings" element={<ProtectedRoute allowedRoles={['org_admin']}><SettingsPage /></ProtectedRoute>} />
         <Route path="branches" element={<ProtectedRoute allowedRoles={['org_admin', 'branch_manager', 'agent', 'accountant']}><BranchesPage /></ProtectedRoute>} />

@@ -44,6 +44,8 @@ export class ReportsService {
   ): Promise<StaffUser> {
     if (user.type !== 'staff' || user.organizationId !== organizationId)
       throw new ForbiddenException();
+    // Keep role/deactivation changes serialized with the data returned below.
+    await tx.$queryRaw`SELECT id FROM staff WHERE id = ${user.id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
     const staff = await tx.staff.findUnique({
       where: { id: user.id, organizationId, isActive: true },
       select: { id: true, role: true, branchId: true },
@@ -53,10 +55,15 @@ export class ReportsService {
     return { ...staff, type: 'staff', organizationId };
   }
 
+  private requireManagementReport(staff: StaffUser) {
+    if (!['org_admin', 'branch_manager', 'accountant'].includes(staff.role))
+      throw new ForbiddenException('Report scope is unavailable');
+  }
+
   private sanitizeCsvField(field: string): string {
     let sanitized = String(field ?? '');
     // Prevent formula injection
-    if (/^[=+\-@\t\r]/.test(sanitized)) {
+    if (/^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(sanitized)) {
       sanitized = "'" + sanitized;
     }
     // Escape quotes and wrap in quotes
@@ -322,11 +329,33 @@ export class ReportsService {
 
   async getCollectionEfficiency(
     organizationId: string,
-    _query: CollectionEfficiencyQueryDto,
+    query: CollectionEfficiencyQueryDto,
     caller: AuthenticatedUser,
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const user = await this.resolveStaff(tx, organizationId, caller);
+      this.requireManagementReport(user);
+      if (query.groupBy && query.groupBy !== 'agent')
+        throw new BadRequestException('Only agent grouping is supported');
+      const today = businessDate();
+      const parseDate = (value: string | undefined) => {
+        if (!value) return undefined;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+          throw new BadRequestException('Report dates must use YYYY-MM-DD');
+        const date = new Date(`${value}T00:00:00.000Z`);
+        if (
+          !Number.isFinite(date.getTime()) ||
+          date.toISOString().slice(0, 10) !== value
+        )
+          throw new BadRequestException('Invalid report date');
+        return date;
+      };
+      const dateFrom = parseDate(query.dateFrom);
+      const requestedDateTo = parseDate(query.dateTo);
+      const dateTo =
+        requestedDateTo && requestedDateTo < today ? requestedDateTo : today;
+      if (dateFrom && dateFrom > dateTo)
+        throw new BadRequestException('Report date range is unavailable');
       const result = await tx.$queryRaw<Record<string, unknown>[]>`
         SELECT
           s.id as staff_id,
@@ -339,18 +368,19 @@ export class ReportsService {
           END as efficiency_percent
         FROM "staff" s
         LEFT JOIN (
-          SELECT c.assigned_agent_id, SUM(ls.due_amount) as total_due, SUM(ls.paid_amount) as total_collected
+          SELECT l.assigned_agent_id, SUM(ls.due_amount) as total_due, SUM(ls.paid_amount) as total_collected
           FROM "customers" c
-          JOIN "loans" l ON l.customer_id = c.id AND l.organization_id = c.organization_id AND l.status = 'active'
-          JOIN "loan_schedule" ls ON ls.loan_id = l.id AND ls.due_date <= CURRENT_DATE
+          JOIN "loans" l ON l.customer_id = c.id AND l.organization_id = c.organization_id AND l.status IN ('active', 'defaulted', 'closed')
+          JOIN "loan_schedule" ls ON ls.loan_id = l.id AND ls.due_date <= ${dateTo}::date AND ls.status <> 'waived'
           WHERE c.organization_id = ${organizationId}::uuid
             ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND c.branch_id = ${user.branchId}::uuid` : Prisma.empty}
-          GROUP BY c.assigned_agent_id
+            ${dateFrom ? Prisma.sql`AND ls.due_date >= ${dateFrom}::date` : Prisma.empty}
+          GROUP BY l.assigned_agent_id
         ) sched ON sched.assigned_agent_id = s.id
         WHERE s.organization_id = ${organizationId}::uuid
           AND s.role = 'agent'
           AND s.is_active = true
-          ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "customers" c WHERE c.assigned_agent_id = s.id AND c.branch_id = ${user.branchId}::uuid)` : Prisma.empty}
+          ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "loans" l JOIN "customers" c ON c.id = l.customer_id AND c.organization_id = l.organization_id WHERE l.assigned_agent_id = s.id AND l.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid)` : Prisma.empty}
         ORDER BY efficiency_percent DESC
       `;
       return { data: result };
@@ -360,6 +390,8 @@ export class ReportsService {
   async getAgentPerformance(organizationId: string, caller: AuthenticatedUser) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const user = await this.resolveStaff(tx, organizationId, caller);
+      this.requireManagementReport(user);
+      const today = businessDate();
       const result = await tx.$queryRaw<Record<string, unknown>[]>`
         SELECT
           s.id as staff_id,
@@ -381,13 +413,14 @@ export class ReportsService {
           JOIN "customers" c ON c.id = col.customer_id AND c.organization_id = col.organization_id
           WHERE col.organization_id = ${organizationId}::uuid
             AND col.status IN ('recorded', 'verified')
+            AND col.collection_date <= ${today}::date
             ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND c.branch_id = ${user.branchId}::uuid` : Prisma.empty}
           GROUP BY collected_by
         ) coll ON coll.collected_by = s.id
         WHERE s.organization_id = ${organizationId}::uuid
           AND s.role = 'agent'
           AND s.is_active = true
-          ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "customers" c WHERE c.assigned_agent_id = s.id AND c.branch_id = ${user.branchId}::uuid)` : Prisma.empty}
+          ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND (EXISTS (SELECT 1 FROM "customers" c WHERE c.assigned_agent_id = s.id AND c.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid) OR EXISTS (SELECT 1 FROM "collections" col JOIN "customers" c ON c.id = col.customer_id AND c.organization_id = col.organization_id WHERE col.collected_by = s.id AND col.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid AND col.status IN ('recorded', 'verified') AND col.collection_date <= ${today}::date))` : Prisma.empty}
         ORDER BY total_collected DESC
       `;
       return { data: result };
@@ -402,7 +435,6 @@ export class ReportsService {
     return this.tenantPrisma.runAtomic(organizationId, async (tx) => {
       if (user.type !== 'staff' || user.organizationId !== organizationId)
         throw new ForbiddenException();
-      await tx.$queryRaw`SELECT id FROM staff WHERE id = ${user.id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
       const actor = await this.resolveStaff(tx, organizationId, user);
       if (actor.role !== 'org_admin') throw new ForbiddenException();
       if (type === 'par') {
@@ -564,49 +596,51 @@ export class ReportsService {
     throw new BadRequestException('Unsupported report export type');
   }
 
-  async getBranchComparison(organizationId: string) {
+  async getBranchComparison(organizationId: string, caller: AuthenticatedUser) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      const today = new Date();
+      const actor = await this.resolveStaff(tx, organizationId, caller);
+      if (actor.role !== 'org_admin') throw new ForbiddenException();
+      const today = businessDate();
       const firstDayOfMonth = new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        1,
+        today.toISOString().slice(0, 7) + '-01T00:00:00.000Z',
       );
 
-      const result = await tx.$queryRaw<any[]>`
+      const result = await tx.$queryRaw<Record<string, unknown>[]>`
         SELECT
           b.id as branch_id,
           b.name as branch_name,
-          COUNT(DISTINCT l.id)::int as active_loans_count,
+          COUNT(DISTINCT l.id) FILTER (WHERE l.status = 'active')::int as active_loans_count,
           COALESCE(SUM(l.outstanding_balance), 0)::float as total_outstanding_amount,
           COALESCE((
             SELECT SUM(col.amount)
             FROM "collections" col
-            JOIN "customers" cust ON col.customer_id = cust.id
+            JOIN "customers" cust ON col.customer_id = cust.id AND cust.organization_id = col.organization_id
             WHERE col.organization_id = ${organizationId}::uuid
               AND cust.branch_id = b.id
               AND col.collection_date >= ${firstDayOfMonth}::date
+              AND col.collection_date <= ${today}::date
               AND col.status IN ('recorded', 'verified')
           ), 0)::float as collections_this_month,
           (
-            SELECT COUNT(DISTINCT s.id)
+            SELECT COUNT(DISTINCT ln.id)
             FROM "loan_schedule" s
             JOIN "loans" ln ON s.loan_id = ln.id
-            JOIN "customers" cu ON ln.customer_id = cu.id
-            WHERE s.status = 'overdue'
+            JOIN "customers" cu ON ln.customer_id = cu.id AND cu.organization_id = ln.organization_id
+            WHERE s.status IN ('pending', 'partially_paid', 'overdue')
+              AND s.due_date < ${today}::date AND s.due_amount > s.paid_amount
               AND cu.branch_id = b.id
-              AND ln.status = 'active'
+              AND ln.status IN ('active', 'defaulted') AND ln.outstanding_balance > 0
               AND ln.organization_id = ${organizationId}::uuid
           )::int as overdue_count,
           COUNT(DISTINCT c.id)::int as number_of_customers,
           (
             SELECT COUNT(DISTINCT st.id)
             FROM "staff" st
-            WHERE st.branch_id = b.id AND st.is_active = true
+            WHERE st.branch_id = b.id AND st.organization_id = b.organization_id AND st.is_active = true AND st.role = 'agent'
           )::int as number_of_agents
         FROM "branches" b
         LEFT JOIN "customers" c ON c.branch_id = b.id AND c.organization_id = b.organization_id
-        LEFT JOIN "loans" l ON l.customer_id = c.id AND l.status = 'active'
+        LEFT JOIN "loans" l ON l.customer_id = c.id AND l.organization_id = c.organization_id AND l.status IN ('active', 'defaulted')
         WHERE b.organization_id = ${organizationId}::uuid
           AND b.is_active = true
         GROUP BY b.id, b.name
