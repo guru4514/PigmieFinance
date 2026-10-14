@@ -2,6 +2,8 @@
 
 ## Latest active objective — 15 October 2026
 
+Provider access is now available after the user signed in. GitHub settings show no repository/environment Actions secrets; the last backup failed during Dump Database with too many command-line arguments and skipped encryption/upload. Cloudflare R2 redirects to its recurring usage-billing activation page. An explicit subscription approval question is pending. Do not mistake sign-in for subscription, API-key/access expansion, upload or public-push approval. No remote resource/settings/write has occurred. Read the signed-in provider inventory in BACKLOG_17_OPERATIONS_RECOVERY.md before continuing; earlier signed-out statements below are superseded.
+
 Writer follow-up after aac889e: new encrypted archive keys include a random run UUID, with old key compatibility retained. Backup failures use bounded SDK cancellation, close the client, retain fixed requires-review remote uncertainty and never automatically delete a potentially still-completing upload. Installed SDK abort only signals cancellation. Four new cancellation and eight existing retrieval cases passed without any remote operation; see the latest checkpoint. GitHub/Cloudflare browser access was rechecked and remains signed out.
 
 The persistent user goal is “Okay Finish backlog 17 completely.” Continue on the existing branch, preserving all completed work and encrypted artifacts. The user does not know the infrastructure inventory; do not repeatedly ask them for names/secrets. Read [BACKLOG_17_OPERATIONS_RECOVERY.md](BACKLOG_17_OPERATIONS_RECOVERY.md) and [OPERATIONS_INCIDENT_RUNBOOK.md](OPERATIONS_INCIDENT_RUNBOOK.md). They record requirement-level evidence and remaining external gates. Backlog 17 is not complete and the goal stays active.
