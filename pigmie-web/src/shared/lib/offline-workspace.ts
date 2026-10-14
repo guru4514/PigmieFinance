@@ -20,6 +20,7 @@ import {
   probeCollectionStorage,
   queueCollection,
   type CollectionInput,
+  type CollectionOwner,
 } from "./offline-queue";
 
 const ownerSchema = z.object({
@@ -182,11 +183,18 @@ export async function prepareOfflineWorkspace() {
   // Request best-effort persistence; denial must not be represented as guaranteed durability.
   return snapshot;
 }
-export async function recordOfflineCollection(input: CollectionInput) {
+export async function recordOfflineCollection(
+  input: CollectionInput,
+  expectedOwner?: CollectionOwner,
+) {
   const session = await currentSession();
   const snapshot = await readOfflineWorkspace(session);
   if (
     !snapshot ||
+    (expectedOwner &&
+      (snapshot.owner.authUserId !== expectedOwner.authUserId ||
+        snapshot.owner.organizationId !== expectedOwner.organizationId ||
+        snapshot.owner.staffId !== expectedOwner.staffId)) ||
     !snapshot.loans.some((loan) => loan.loanId === input.loanId) ||
     input.collectionDate !== snapshot.date ||
     input.collectionMethod !== "cash"

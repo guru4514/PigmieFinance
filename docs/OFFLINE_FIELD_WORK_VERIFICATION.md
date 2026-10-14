@@ -142,3 +142,15 @@ bound; these local hints do not provide cryptographic device authorization or
 prevent a device-profile owner from inspecting storage. Hosted/off-site recovery,
 human cash custody/reconciliation policy and business acceptance remain gates.
 Native work stays deferred while the core web/device acceptance is completed.
+
+## Connected-form offline mutation — design
+
+1. Access: same active staff context; disconnected capture requires the existing prepared agent workspace and AAL2 lease.
+2. Modification: local provisional outbox only; stable original payment identifiers and server reconciliation unchanged.
+3. Forgery: online/offline UI is not authorization; disconnected recording checks current session, exact owner, prepared loan/date and bounded lease.
+4. Malicious client: server MFA/revocation/assignment checks remain mandatory on upload; no cached profile authorizes server writes.
+5. Database: same IndexedDB transaction and separate outbox; no destructive upgrade or cleanup.
+6. Secrets: no tokens or personal identifiers in tracked diagnosis.
+7. Expiry: expired/unprepared/switched accounts cannot start new offline capture; existing payments remain preserved for recovery.
+8. Concurrency: always-run mutation commits locally instead of pausing in React Query's volatile offline mutation cache; same per-loan and cross-tab transaction/lock/idempotency checks remain. A pending-save unload warning is best effort, not a durability guarantee.
+9. Failure: only transaction completion returns saved; quota/storage errors block success. New capture through the ordinary form uses the same offline authorization as the prepared page. Server failure preserves the original outbox operation.

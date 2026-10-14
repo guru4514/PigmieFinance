@@ -16,6 +16,8 @@ export async function syntheticBrowser(root, prefix, port, respond) {
   mkdirSync(recovery, { recursive: true });
   const profile = resolve(recovery, `${prefix}-${randomUUID()}`);
   mkdirSync(profile);
+  const buildDir = resolve(profile, "web-dist");
+  let stopping = false;
   let browser,
     server,
     socket,
@@ -42,9 +44,17 @@ export async function syntheticBrowser(root, prefix, port, respond) {
           clearTimeout(timer);
           done(value);
         },
-        reject: () => {
+        reject: (reason) => {
           clearTimeout(timer);
-          reject(new Error("Synthetic browser command failed"));
+          const error = new Error("Synthetic browser command failed");
+          if (
+            method === "Fetch.fulfillRequest" &&
+            /Invalid InterceptionId|Invalid requestId|Invalid RequestId|No resource with given identifier/i.test(
+              reason?.message ?? "",
+            )
+          )
+            error.name = "SyntheticCanceledRequest";
+          reject(error);
         },
       });
       socket.send(JSON.stringify({ id, method, params }));
@@ -59,6 +69,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     return output.result.value;
   };
   const stop = async () => {
+    stopping = true;
     if (browser && browser.exitCode === null) {
       const exited = new Promise((done) => browser.once("exit", done));
       try {
@@ -78,7 +89,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     assert.ok(checked.startsWith(realpathSync(recovery) + sep));
     rmSync(checked, { recursive: true, force: true });
   };
-  let startupPhase = 'build';
+  let startupPhase = "build";
   try {
     const env = {};
     for (const key of ["PATH", "Path", "SystemRoot", "TEMP", "TMP"])
@@ -91,16 +102,23 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     });
     execFileSync(
       process.execPath,
-      [resolve(root, "node_modules/vite/bin/vite.js"), "build"],
+      [
+        resolve(root, "node_modules/vite/bin/vite.js"),
+        "build",
+        "--outDir",
+        buildDir,
+      ],
       { cwd: root, env, stdio: "pipe", timeout: 120000, windowsHide: true },
     );
     const origin = `http://127.0.0.1:${port}`;
-    startupPhase = 'preview startup';
+    startupPhase = "preview startup";
     server = spawn(
       process.execPath,
       [
         resolve(root, "node_modules/vite/bin/vite.js"),
         "preview",
+        "--outDir",
+        buildDir,
         "--host",
         "127.0.0.1",
         "--port",
@@ -121,7 +139,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
       "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
     ].find(existsSync);
     assert.ok(executable, "Desktop Chromium required");
-    startupPhase = 'Chromium startup';
+    startupPhase = "Chromium startup";
     browser = spawn(
       executable,
       [
@@ -141,7 +159,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     const targets = await (
       await fetch(`http://127.0.0.1:${debugPort}/json/list`)
     ).json();
-    startupPhase = 'debugger connection';
+    startupPhase = "debugger connection";
     socket = new WebSocket(
       targets.find((target) => target.type === "page").webSocketDebuggerUrl,
     );
@@ -154,7 +172,7 @@ export async function syntheticBrowser(root, prefix, port, respond) {
       if (event.id) {
         const command = pending.get(event.id);
         pending.delete(event.id);
-        if (event.error) command?.reject();
+        if (event.error) command?.reject(event.error);
         else command?.done(event.result);
       }
       if (event.method === "Fetch.requestPaused")
@@ -172,12 +190,22 @@ export async function syntheticBrowser(root, prefix, port, respond) {
             ],
             body: Buffer.from(JSON.stringify(result.body)).toString("base64"),
           });
-        })().catch(() => {
-          process.exitCode = 1;
+        })().catch((error) => {
+          // Offline emulation/navigation may cancel an intercepted request before fulfillment.
+          if (!stopping && error.name !== "SyntheticCanceledRequest") {
+            console.error(
+              JSON.stringify({
+                fixtureResponseFailed: true,
+                assertion: error.name === "AssertionError",
+                protocol: error.message === "Synthetic browser command failed",
+              }),
+            );
+            process.exitCode = 1;
+          }
         });
     });
     await call("Network.enable");
-    startupPhase = 'initial browser page';
+    startupPhase = "initial browser page";
     // API interception is distinct from the existing service-worker recovery test.
     await call("Network.setBypassServiceWorker", { bypass: true });
     await call("Fetch.enable", {
@@ -275,6 +303,8 @@ export async function syntheticBrowser(root, prefix, port, respond) {
     };
   } catch (error) {
     await stop();
-    throw new Error(`Synthetic browser setup failed during ${startupPhase}`, { cause: error });
+    throw new Error(`Synthetic browser setup failed during ${startupPhase}`, {
+      cause: error,
+    });
   }
 }

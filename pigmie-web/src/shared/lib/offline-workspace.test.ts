@@ -273,3 +273,96 @@ describe("bounded assigned offline workspace", () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 });
+
+describe("Connected-form mutation durability while offline", () => {
+  it("runs offline immediately, commits before success and survives reopening storage", async () => {
+    const { MutationObserver, QueryClient, onlineManager } =
+      await import("@tanstack/react-query");
+    const { collectionSubmissionOptions } =
+      await import("../../features/collections/lib/collection-submission");
+    const prepared = await prepareOfflineWorkspace();
+    vi.stubGlobal("navigator", { onLine: false });
+    onlineManager.setOnline(false);
+    const client = new QueryClient();
+    try {
+      const mutation = new MutationObserver(
+        client,
+        collectionSubmissionOptions(prepared.owner),
+      );
+      expect(await mutation.mutate(input)).toEqual({ status: "pending" });
+      expect(mutation.getCurrentResult().isPaused).toBe(false);
+      client.clear();
+      const rows = await getPendingCollections(prepared.owner);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ ...input, owner: prepared.owner });
+      expect(mocks.post).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+      client.clear();
+    }
+  });
+  it("rejects an outbox write failure without claiming a provisional save", async () => {
+    const { MutationObserver, QueryClient, onlineManager } =
+      await import("@tanstack/react-query");
+    const { collectionSubmissionOptions } =
+      await import("../../features/collections/lib/collection-submission");
+    const prepared = await prepareOfflineWorkspace();
+    vi.stubGlobal("navigator", { onLine: false });
+    onlineManager.setOnline(false);
+    const client = new QueryClient();
+    vi.spyOn(IDBObjectStore.prototype, "add").mockImplementationOnce(() => {
+      throw new DOMException("Synthetic outbox full", "QuotaExceededError");
+    });
+    try {
+      const mutation = new MutationObserver(
+        client,
+        collectionSubmissionOptions(prepared.owner),
+      );
+      await expect(mutation.mutate(input)).rejects.toThrow(
+        "Synthetic outbox full",
+      );
+      expect(await getPendingCollections(prepared.owner)).toHaveLength(0);
+      expect(await readOfflineWorkspace(session)).toBeNull();
+      expect(mocks.post).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+      client.clear();
+    }
+  });
+  it("refuses unprepared offline capture rather than pausing or claiming saved", async () => {
+    const { MutationObserver, QueryClient, onlineManager } =
+      await import("@tanstack/react-query");
+    const { collectionSubmissionOptions } =
+      await import("../../features/collections/lib/collection-submission");
+    const owner = {
+      authUserId: id(1),
+      staffId: profile.id,
+      organizationId: profile.organizationId,
+    };
+    vi.stubGlobal("navigator", { onLine: false });
+    onlineManager.setOnline(false);
+    const client = new QueryClient();
+    try {
+      const mutation = new MutationObserver(
+        client,
+        collectionSubmissionOptions(owner),
+      );
+      await expect(mutation.mutate(input)).rejects.toThrow(
+        "Offline readiness expired",
+      );
+      expect(await getPendingCollections(owner)).toHaveLength(0);
+      expect(mocks.post).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+      client.clear();
+    }
+  });
+  it("refuses a stale form owner after account switching without writing under either account", async () => {
+    const prepared = await prepareOfflineWorkspace();
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(
+      recordOfflineCollection(input, { ...prepared.owner, authUserId: id(99) }),
+    ).rejects.toThrow("Offline readiness expired");
+    expect(await getPendingCollections(prepared.owner)).toHaveLength(0);
+  });
+});
