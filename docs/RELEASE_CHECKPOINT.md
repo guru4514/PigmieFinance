@@ -2,6 +2,12 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Authoritative integrated loan preview — latest continuation
+
+Backlog 13 now has an integrated server preview sharing the existing current actor/customer/product permissions, locked product admission and exact schedule generator with application creation/disbursement. Reviewed submissions compare recalculated fingerprints under the product lock; changed terms require a fresh review. Estimated start dates are not persisted as final loan dates, and final disbursement uses the saved immutable contract. Desktop/mobile calculator links were removed only after the integrated flow passed; its route/calculation code remain available.
+
+Backend **562 tests / 44 suites**, web **91 tests / 11 files**, both builds, focused lint/web lint, isolated runtime-package and **33 package/secret/configuration tests** passed. The web suite's initial worker-start timeout was resolved by a complete single-worker rerun. Actual restricted staging passed 16 saved-schedule parity cases, both product-update/submission race orders, frozen terms/different final dates and current scope denials; synthetic cleanup was verified. Desktop UI/retained route/navigation and existing browser recovery passed; normal staging output was restored. See [preview verification](AUTHORITATIVE_LOAN_PREVIEW_VERIFICATION.md) for the 288-combination service matrix and boundaries. No migrations, existing data repair, dependency override or release approval occurred.
+
 ## Clean production installation and cash reconciliation — latest continuation
 
 Actual isolated Node 22.23.3/npm 10.9.9 installation, fresh Prisma generation and the final compiled-package/CA probe passed without changing the workspace installation or lockfiles. CI now performs the clean rehearsal. The production graph retains three distinct advisories across deepmerge-ts/mysql2; the complete API graph additionally retains sprintf-js, and the web audit is clear. Stable Prisma 7.10.0 still pins the affected dependencies; no unsafe override or release waiver was applied. See [production installation evidence](PRODUCTION_INSTALL_VERIFICATION_2026-10-14.md).

@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { 
   LayoutDashboard, Users, CreditCard, Banknote, FileText, 
-  Settings, UserCog, LogOut, X, ShieldAlert, Calculator, 
+  Settings, UserCog, LogOut, X, ShieldAlert,
   ClipboardCheck, GitBranch, Wallet, Package, Search 
 } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
@@ -41,7 +41,6 @@ const navGroups: NavGroup[] = [
   {
     label: 'Tools',
     items: [
-      { title: 'EMI Calculator', href: '/app/emi-calculator', icon: Calculator, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.emiCalculator' },
       { title: 'Cash Deposits', href: '/app/cash-deposits', icon: Wallet, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.cashDeposits' },
     ]
   },

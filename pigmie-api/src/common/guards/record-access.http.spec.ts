@@ -40,6 +40,7 @@ describe('HTTP record access (mocked database)', () => {
   const generateReceipt = jest.fn();
   const getDueToday = jest.fn();
   const approve = jest.fn();
+  const preview = jest.fn();
   beforeAll(async () => {
     const tx = {
       loan: { findFirst: scope },
@@ -84,7 +85,7 @@ describe('HTTP record access (mocked database)', () => {
             ) => action(tx),
           },
         },
-        { provide: LoansService, useValue: { findOne, approve } },
+        { provide: LoansService, useValue: { findOne, approve, preview } },
         {
           provide: AuthService,
           useValue: {
@@ -151,6 +152,67 @@ describe('HTTP record access (mocked database)', () => {
     expect(generateLoanStatement).not.toHaveBeenCalled();
     expect(generatePassbook).not.toHaveBeenCalled();
     expect(generateReceipt).not.toHaveBeenCalled();
+  });
+  it('guards preview by the scoped customer before invoking the calculator', async () => {
+    await request(httpServer)
+      .post('/loans/preview')
+      .set('Authorization', 'Bearer synthetic')
+      .send({
+        customerId: id,
+        loanProductId: id,
+        principalAmount: 100,
+        tenure: 3,
+        estimatedStartDate: '2026-01-31',
+      })
+      .expect(404);
+    expect(preview).not.toHaveBeenCalled();
+    scope.mockResolvedValue({ id });
+    preview.mockResolvedValue({ dateBasis: 'estimated_start_date' });
+    await request(httpServer)
+      .post('/loans/preview')
+      .set('Authorization', 'Bearer synthetic')
+      .send({
+        customerId: id,
+        loanProductId: id,
+        principalAmount: 100,
+        tenure: 3,
+        estimatedStartDate: '2026-01-31',
+      })
+      .expect(200);
+    expect(preview).toHaveBeenCalledWith(
+      actor.organizationId,
+      actor.id,
+      expect.objectContaining({ customerId: id }),
+    );
+  });
+  it('denies accountant, first-factor and unauthenticated preview requests', async () => {
+    const body = {
+      customerId: id,
+      loanProductId: id,
+      principalAmount: 100,
+      tenure: 3,
+      estimatedStartDate: '2026-01-31',
+    };
+    actor.role = 'accountant';
+    await request(httpServer)
+      .post('/loans/preview')
+      .set('Authorization', 'Bearer synthetic')
+      .send(body)
+      .expect(403);
+    actor.role = 'agent';
+    jest.mocked(verifySupabaseToken).mockResolvedValue({
+      sub: '00000000-0000-4000-8000-000000000098',
+      session_id: '00000000-0000-4000-8000-000000000099',
+      role: 'authenticated',
+      aal: 'aal1',
+    });
+    await request(httpServer)
+      .post('/loans/preview')
+      .set('Authorization', 'Bearer synthetic')
+      .send(body)
+      .expect(403);
+    await request(httpServer).post('/loans/preview').send(body).expect(401);
+    expect(preview).not.toHaveBeenCalled();
   });
   it('allows profile bootstrap but rejects direct first-factor staff API access and forged MFA headers', async () => {
     jest.mocked(verifySupabaseToken).mockResolvedValue({

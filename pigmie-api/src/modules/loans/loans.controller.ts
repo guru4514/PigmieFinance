@@ -21,7 +21,7 @@ import { AuditAction } from '../../common/decorators/audit-action.decorator';
 import { AuthenticatedUser } from '../../common/types/request-user.type';
 import { LoansService } from './loans.service';
 import { PdfService } from './pdf.service';
-import { CreateLoanDto } from './dto/create-loan.dto';
+import { CreateLoanDto, PreviewLoanDto } from './dto/create-loan.dto';
 import { CloseLoanDto } from './dto/close-loan.dto';
 import { DisburseLoanDto } from './dto/disburse-loan.dto';
 import { RejectLoanDto } from './dto/reject-loan.dto';
@@ -65,6 +65,17 @@ export class LoansController {
     @Body() dto: CreateLoanDto,
   ) {
     return this.loansService.create(user.organizationId, user.id, dto);
+  }
+
+  @Post('preview')
+  @HttpCode(HttpStatus.OK)
+  @RecordAccess({ resource: 'customer', source: 'body', field: 'customerId' })
+  @Roles('org_admin', 'branch_manager', 'agent')
+  async preview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: PreviewLoanDto,
+  ) {
+    return this.loansService.preview(user.organizationId, user.id, dto);
   }
 
   @Post(':id/approve')

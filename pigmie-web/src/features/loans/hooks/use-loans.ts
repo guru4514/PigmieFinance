@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
+import axios from 'axios';
+import { indianBusinessDate, type CreateLoanInput } from '../utils/loan-preview';
 
 export type LoanStatus = 'pending_approval' | 'approved' | 'active' | 'closed' | 'defaulted' | 'written_off' | 'rejected';
 
@@ -60,15 +62,18 @@ export const useLoan = useLoanDetails;
 
 import { toast } from 'sonner';
 
-export const useCreateLoan = () => {
+export const useCreateLoan = (expectedAuthUserId?: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: any) => apiClient.post('/loans', data).then(r => r.data),
+    mutationFn: (data: CreateLoanInput) => apiClient.post('/loans', data, { expectedAuthUserId }).then(r => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['loans'] });
       toast.success('Loan created successfully');
     },
-    onError: (error: any) => toast.error((error?.response?.data?.error?.message || (error?.response?.data?.error?.message || error?.response?.data?.message)) || 'Failed to create loan')
+    onError: (error: unknown) => {
+      const rejected = axios.isAxiosError(error) && error.response && error.response.status < 500;
+      toast.error(rejected ? 'Loan submission was rejected. Review the application.' : 'Loan creation could not be confirmed. Check the loan list before trying again.');
+    }
   });
 };
 
@@ -105,7 +110,7 @@ export const useRejectLoan = () => {
 export const useDisburseLoan = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient.post(`/loans/${id}/disburse`, { startDate: new Date().toISOString().split('T')[0] }).then(r => r.data),
+    mutationFn: (id: string) => apiClient.post(`/loans/${id}/disburse`, { startDate: indianBusinessDate() }).then(r => r.data),
     onSuccess: (_, id) => {
       queryClient.invalidateQueries({ queryKey: ['loans'] });
       queryClient.invalidateQueries({ queryKey: ['loans', id] });

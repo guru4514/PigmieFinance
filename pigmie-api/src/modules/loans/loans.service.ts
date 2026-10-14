@@ -4,14 +4,23 @@ import {
   NotFoundException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EmailService } from '../email/email.service';
-import { CreateLoanDto } from './dto/create-loan.dto';
+import {
+  CreateLoanDto,
+  LoanApplicationInputDto,
+  PreviewLoanDto,
+} from './dto/create-loan.dto';
 import { QueryLoanDto } from './dto/query-loan.dto';
 import { RestructureLoanDto } from './dto/restructure-loan.dto';
 import { generateSchedule } from './utils/schedule-generator.util';
+import {
+  calculateLoanSchedule,
+  loanPreviewFingerprint,
+} from './utils/loan-preview.util';
 import { calculatePreClosure } from './utils/pre-closure.util';
 import { assertScheduleMatchesFinancialTerms } from './utils/financial-terms.util';
 import { assertLoanMatchesOriginalTerms } from './utils/original-terms.util';
@@ -31,67 +40,148 @@ export class LoansService {
     private emailService: EmailService,
   ) {}
 
+  private async resolveApplicationTerms(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    staffId: string,
+    dto: LoanApplicationInputDto,
+  ) {
+    const actor = await this.lockActor(tx, organizationId, staffId, [
+      'org_admin',
+      'branch_manager',
+      'agent',
+    ]);
+    await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${dto.customerId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
+    await tx.$executeRaw`SELECT 1 FROM loan_products WHERE id = ${dto.loanProductId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
+    const product = await tx.loanProduct.findFirstOrThrow({
+      where: { id: dto.loanProductId, organizationId, isActive: true },
+    });
+    if (!product.processingFee.isZero() || !product.lateFeeValue.isZero()) {
+      throw new BadRequestException(
+        'This product has unsupported fees. Use a product with zero fees until versioned loan terms and fee accounting are implemented.',
+      );
+    }
+
+    if (
+      dto.principalAmount < product.minAmount.toNumber() ||
+      dto.principalAmount > product.maxAmount.toNumber()
+    ) {
+      throw new BadRequestException(
+        `Principal amount must be between ${product.minAmount.toString()} and ${product.maxAmount.toString()}`,
+      );
+    }
+    if (dto.tenure < product.minTenure || dto.tenure > product.maxTenure) {
+      throw new BadRequestException(
+        `Tenure must be between ${product.minTenure} and ${product.maxTenure}`,
+      );
+    }
+
+    const customer = await tx.customer.findFirstOrThrow({
+      where: {
+        id: dto.customerId,
+        organizationId,
+        ...(actor.role === 'agent' ? { assignedAgentId: actor.id } : {}),
+        ...(actor.role === 'branch_manager'
+          ? { branchId: actor.branchId }
+          : {}),
+      },
+    });
+
+    return { product, customer };
+  }
+
+  async preview(organizationId: string, staffId: string, dto: PreviewLoanDto) {
+    return this.tenantPrisma.run(organizationId, async (tx) => {
+      const { product } = await this.resolveApplicationTerms(
+        tx,
+        organizationId,
+        staffId,
+        dto,
+      );
+      const calculation = calculateLoanSchedule({
+        principal: dto.principalAmount,
+        interestType: product.interestType,
+        annualRate: product.interestRateAnnual.toNumber(),
+        tenure: dto.tenure,
+        frequency: product.collectionFrequency,
+        startDate: dto.estimatedStartDate,
+      });
+      return {
+        input: {
+          customerId: dto.customerId,
+          loanProductId: dto.loanProductId,
+          principalAmount: dto.principalAmount,
+          tenure: dto.tenure,
+          estimatedStartDate: dto.estimatedStartDate,
+        },
+        product: {
+          id: product.id,
+          name: product.name,
+          interestType: product.interestType,
+          interestRateAnnual: product.interestRateAnnual.toString(),
+          collectionFrequency: product.collectionFrequency,
+        },
+        dateBasis: 'estimated_start_date' as const,
+        rounding: 'INR_two_decimal_half_up' as const,
+        previewFingerprint: loanPreviewFingerprint(
+          organizationId,
+          dto,
+          product,
+          calculation,
+        ),
+        ...calculation,
+      };
+    });
+  }
+
   async create(organizationId: string, staffId: string, dto: CreateLoanDto) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      const actor = await this.lockActor(tx, organizationId, staffId, [
-        'org_admin',
-        'branch_manager',
-        'agent',
-      ]);
-      await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${dto.customerId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
-      await tx.$executeRaw`SELECT 1 FROM loan_products WHERE id = ${dto.loanProductId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
-      const product = await tx.loanProduct.findFirstOrThrow({
-        where: { id: dto.loanProductId, organizationId, isActive: true },
-      });
-      if (!product.processingFee.isZero() || !product.lateFeeValue.isZero()) {
-        throw new BadRequestException(
-          'This product has unsupported fees. Use a product with zero fees until versioned loan terms and fee accounting are implemented.',
-        );
-      }
-
+      const { product, customer } = await this.resolveApplicationTerms(
+        tx,
+        organizationId,
+        staffId,
+        dto,
+      );
       if (
-        dto.principalAmount < product.minAmount.toNumber() ||
-        dto.principalAmount > product.maxAmount.toNumber()
-      ) {
+        (dto.previewFingerprint !== undefined ||
+          dto.estimatedStartDate !== undefined) &&
+        (typeof dto.previewFingerprint !== 'string' ||
+          typeof dto.estimatedStartDate !== 'string')
+      )
         throw new BadRequestException(
-          `Principal amount must be between ${product.minAmount.toString()} and ${product.maxAmount.toString()}`,
+          'Provide the reviewed preview and its estimated start date together',
         );
-      }
-      if (dto.tenure < product.minTenure || dto.tenure > product.maxTenure) {
-        throw new BadRequestException(
-          `Tenure must be between ${product.minTenure} and ${product.maxTenure}`,
-        );
-      }
-
-      const customer = await tx.customer.findFirstOrThrow({
-        where: {
-          id: dto.customerId,
-          organizationId,
-          ...(actor.role === 'agent' ? { assignedAgentId: actor.id } : {}),
-          ...(actor.role === 'branch_manager'
-            ? { branchId: actor.branchId }
-            : {}),
-        },
+      const estimatedStartDate =
+        dto.estimatedStartDate ?? businessDate().toISOString().slice(0, 10);
+      const calculation = calculateLoanSchedule({
+        principal: dto.principalAmount,
+        interestType: product.interestType,
+        annualRate: product.interestRateAnnual.toNumber(),
+        tenure: dto.tenure,
+        frequency: product.collectionFrequency,
+        startDate: estimatedStartDate,
       });
-
+      if (
+        dto.previewFingerprint !== undefined &&
+        dto.previewFingerprint !==
+          loanPreviewFingerprint(
+            organizationId,
+            { ...dto, estimatedStartDate },
+            product,
+            calculation,
+          )
+      )
+        throw new ConflictException(
+          'Loan terms changed. Review a fresh preview before submitting.',
+        );
       const random = Math.floor(Math.random() * 10000)
         .toString()
         .padStart(4, '0');
       const loanCode = `LN-${Date.now()}-${random}`;
 
       // Calculate installment and total for display (will be finalized at disburse)
-      const schedulePreview = generateSchedule({
-        principal: dto.principalAmount,
-        interestType: product.interestType,
-        annualRate: product.interestRateAnnual.toNumber(),
-        tenure: dto.tenure,
-        frequency: product.collectionFrequency,
-        startDate: new Date().toISOString().split('T')[0],
-      });
-      const totalPayable = schedulePreview.reduce(
-        (sum, r) => sum.plus(r.dueAmount),
-        new Prisma.Decimal(0),
-      );
+      const schedulePreview = calculation.schedule;
+      const totalPayable = new Prisma.Decimal(calculation.totals.totalPayable);
 
       return tx.loan.create({
         data: {
@@ -301,7 +391,7 @@ export class LoansService {
       });
       assertLoanMatchesOriginalTerms(loan, true);
 
-      const rows = generateSchedule({
+      const calculation = calculateLoanSchedule({
         principal: loan.principalAmount.toNumber(),
         interestType: loan.interestType,
         annualRate: loan.interestRateAnnual.toNumber(),
@@ -309,6 +399,7 @@ export class LoansService {
         frequency: loan.collectionFrequency,
         startDate,
       });
+      const rows = calculation.schedule;
 
       await tx.loanSchedule.createMany({
         data: rows.map((r) => ({
@@ -325,10 +416,7 @@ export class LoansService {
         })),
       });
 
-      const totalPayable = rows.reduce(
-        (sum, r) => sum.plus(r.dueAmount),
-        new Prisma.Decimal(0),
-      );
+      const totalPayable = new Prisma.Decimal(calculation.totals.totalPayable);
       const updated = await tx.loan.update({
         where: { id: loanId },
         data: {

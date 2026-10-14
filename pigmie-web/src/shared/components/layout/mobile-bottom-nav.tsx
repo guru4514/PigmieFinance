@@ -6,7 +6,6 @@ import {
   Banknote, 
   CreditCard, 
   Menu,
-  Calculator,
   Wallet,
   FileText,
   Settings,
@@ -43,7 +42,6 @@ export function MobileBottomNav() {
 
   const moreItems = [
     { title: 'Loan Products', translationKey: 'nav.loanProducts', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager'] },
-    { title: 'EMI Calculator', translationKey: 'nav.emiCalculator', href: '/app/emi-calculator', icon: Calculator, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
     { title: 'Cash Deposits', translationKey: 'nav.cashDeposits', href: '/app/cash-deposits', icon: Wallet, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
     { title: 'Approvals', translationKey: 'nav.approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'] },
     { title: 'Reports', translationKey: 'nav.reports', href: '/app/reports', icon: FileText, roles: ['org_admin', 'branch_manager', 'accountant'] },
