@@ -92,7 +92,13 @@ export class CashDepositsService {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       if (user.type !== 'staff' || user.organizationId !== organizationId)
         throw new ForbiddenException();
-      const actor = await this.actor(tx, organizationId, user.id);
+      const actor = await this.actor(tx, organizationId, user.id, true);
+      if (
+        !['agent', 'org_admin', 'branch_manager', 'accountant'].includes(
+          actor.role,
+        )
+      )
+        throw new ForbiddenException();
       const where: Prisma.CashDepositWhereInput = { organizationId };
       if (query.agentId) where.agentId = query.agentId;
       if (actor.role === 'agent') where.agentId = actor.id;
@@ -195,7 +201,7 @@ export class CashDepositsService {
       async (tx) => {
         if (user.type !== 'staff' || user.organizationId !== organizationId)
           throw new ForbiddenException();
-        const actor = await this.actor(tx, organizationId, user.id);
+        const actor = await this.actor(tx, organizationId, user.id, true);
         if (!['org_admin', 'branch_manager', 'accountant'].includes(actor.role))
           throw new ForbiddenException();
         addPeriods(startDate, 0, 'daily');
@@ -222,72 +228,181 @@ export class CashDepositsService {
               ? { branchId: actor.branchId }
               : {}),
           },
-          select: { id: true, fullName: true },
+          select: { id: true, fullName: true, isActive: true },
+          orderBy: { id: 'asc' },
         });
-
-        return Promise.all(
-          agents.map(async (agent) => {
-            const collections = await tx.collection.aggregate({
-              where: {
-                organizationId,
-                collectedById: agent.id,
-                collectionDate: { gte: start, lt: end },
-                status: { in: ['recorded', 'verified'] },
-                collectionMethod: 'cash',
-              },
-              _sum: { amount: true },
-            });
-
-            const deposits = await tx.cashDeposit.aggregate({
-              where: {
-                organizationId,
-                agentId: agent.id,
-                depositDate: { gte: start, lt: end },
-                status: 'verified',
-              },
-              _sum: { amount: true },
-            });
-
-            const priorCollections = await tx.collection.aggregate({
-              where: {
-                organizationId,
-                collectedById: agent.id,
-                collectionDate: { lt: start },
-                status: { in: ['recorded', 'verified'] },
-                collectionMethod: 'cash',
-              },
-              _sum: { amount: true },
-            });
-            const priorDeposits = await tx.cashDeposit.aggregate({
-              where: {
-                organizationId,
-                agentId: agent.id,
-                depositDate: { lt: start },
-                status: 'verified',
-              },
-              _sum: { amount: true },
-            });
-            const collected = collections._sum.amount ?? new Prisma.Decimal(0);
-            const deposited = deposits._sum.amount ?? new Prisma.Decimal(0);
-            const opening = (
-              priorCollections._sum.amount ?? new Prisma.Decimal(0)
-            ).minus(priorDeposits._sum.amount ?? 0);
-            const movement = collected.minus(deposited);
-            const closing = opening.plus(movement);
-
-            return {
-              agentId: agent.id,
-              agentName: agent.fullName,
-              totalCollected: collected.toNumber(),
-              totalDeposited: deposited.toNumber(),
-              difference: movement.toNumber(),
-              openingBalance: opening.toNumber(),
-              closingBalance: closing.toNumber(),
-              basis: 'current_record_status_by_business_date',
-              status: closing.isZero() ? 'balanced' : 'discrepancy',
-            };
+        if (!agents.length) return [];
+        const staffIds = agents.map((agent) => agent.id);
+        const cashScope: Prisma.CollectionWhereInput = {
+          organizationId,
+          collectedById: { in: staffIds },
+          collectionMethod: 'cash',
+        };
+        const handoverScope: Prisma.CashDepositWhereInput = {
+          organizationId,
+          agentId: { in: staffIds },
+        };
+        // Seven grouped queries, independent of staff count, share one snapshot.
+        const [
+          collections,
+          priorCollections,
+          deposits,
+          priorDeposits,
+          reversedCollections,
+          reversalActivity,
+          unresolvedHandovers,
+        ] = await Promise.all([
+          tx.collection.groupBy({
+            by: ['collectedById'],
+            where: {
+              ...cashScope,
+              collectionDate: { gte: start, lt: end },
+              status: { in: ['recorded', 'verified'] },
+            },
+            _sum: { amount: true },
           }),
+          tx.collection.groupBy({
+            by: ['collectedById'],
+            where: {
+              ...cashScope,
+              collectionDate: { lt: start },
+              status: { in: ['recorded', 'verified'] },
+            },
+            _sum: { amount: true },
+          }),
+          tx.cashDeposit.groupBy({
+            by: ['agentId'],
+            where: {
+              ...handoverScope,
+              depositDate: { gte: start, lt: end },
+              status: 'verified',
+            },
+            _sum: { amount: true },
+          }),
+          tx.cashDeposit.groupBy({
+            by: ['agentId'],
+            where: {
+              ...handoverScope,
+              depositDate: { lt: start },
+              status: 'verified',
+            },
+            _sum: { amount: true },
+          }),
+          tx.collection.groupBy({
+            by: ['collectedById'],
+            where: {
+              ...cashScope,
+              collectionDate: { gte: start, lt: end },
+              status: 'reversed',
+            },
+            _sum: { amount: true },
+          }),
+          tx.collection.groupBy({
+            by: ['collectedById'],
+            // Timestamp boundaries are midnight in India, rather than UTC midnight.
+            where: {
+              ...cashScope,
+              status: 'reversed',
+              reversedAt: {
+                gte: new Date(start.getTime() - 330 * 60 * 1000),
+                lt: new Date(end.getTime() - 330 * 60 * 1000),
+              },
+            },
+            _sum: { amount: true },
+          }),
+          tx.cashDeposit.groupBy({
+            by: ['agentId', 'status'],
+            where: {
+              ...handoverScope,
+              depositDate: { lt: end },
+              status: { in: ['pending', 'discrepancy'] },
+            },
+            _sum: { amount: true },
+          }),
+        ]);
+        const amounts = (
+          rows: { id: string; amount: Prisma.Decimal | null }[],
+        ) =>
+          new Map(
+            rows.map((row) => {
+              const amount = row.amount ?? new Prisma.Decimal(0);
+              if (
+                !amount.isFinite() ||
+                amount.lt(0) ||
+                !amount.equals(amount.toDecimalPlaces(2)) ||
+                amount.times(100).gt(Number.MAX_SAFE_INTEGER)
+              )
+                throw new BadRequestException(
+                  'Cash balances require reconciliation',
+                );
+              return [row.id, amount] as const;
+            }),
+          );
+        const collectionAmounts = (rows: typeof collections) =>
+          amounts(
+            rows.map((row) => ({
+              id: row.collectedById,
+              amount: row._sum.amount,
+            })),
+          );
+        const depositAmounts = (rows: typeof deposits) =>
+          amounts(
+            rows.map((row) => ({ id: row.agentId, amount: row._sum.amount })),
+          );
+        const collectedByStaff = collectionAmounts(collections);
+        const priorCollectedByStaff = collectionAmounts(priorCollections);
+        const depositedByStaff = depositAmounts(deposits);
+        const priorDepositedByStaff = depositAmounts(priorDeposits);
+        const reversedByStaff = collectionAmounts(reversedCollections);
+        const reversalActivityByStaff = collectionAmounts(reversalActivity);
+        const pendingByStaff = depositAmounts(
+          unresolvedHandovers.filter((row) => row.status === 'pending'),
         );
+        const disputedByStaff = depositAmounts(
+          unresolvedHandovers.filter((row) => row.status === 'discrepancy'),
+        );
+        const value = (values: Map<string, Prisma.Decimal>, id: string) =>
+          values.get(id) ?? new Prisma.Decimal(0);
+
+        return agents.map((agent) => {
+          const collected = value(collectedByStaff, agent.id);
+          const deposited = value(depositedByStaff, agent.id);
+          const opening = value(priorCollectedByStaff, agent.id).minus(
+            value(priorDepositedByStaff, agent.id),
+          );
+          const movement = collected.minus(deposited);
+          const closing = opening.plus(movement);
+          if (
+            closing.abs().times(100).gt(Number.MAX_SAFE_INTEGER) ||
+            opening.abs().times(100).gt(Number.MAX_SAFE_INTEGER)
+          )
+            throw new BadRequestException(
+              'Cash balances require reconciliation',
+            );
+
+          return {
+            agentId: agent.id,
+            agentName: agent.fullName,
+            isActive: agent.isActive,
+            totalCollected: collected.toNumber(),
+            totalDeposited: deposited.toNumber(),
+            difference: movement.toNumber(),
+            openingBalance: opening.toNumber(),
+            closingBalance: closing.toNumber(),
+            pendingHandoverBalance: value(pendingByStaff, agent.id).toNumber(),
+            disputedHandoverBalance: value(
+              disputedByStaff,
+              agent.id,
+            ).toNumber(),
+            totalReversed: value(reversedByStaff, agent.id).toNumber(),
+            reversalsRecordedInPeriod: value(
+              reversalActivityByStaff,
+              agent.id,
+            ).toNumber(),
+            basis: 'current_record_status_by_business_date',
+            status: closing.isZero() ? 'balanced' : 'discrepancy',
+          };
+        });
       },
       { isolationLevel: 'RepeatableRead' },
     );

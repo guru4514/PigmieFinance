@@ -166,8 +166,8 @@
     "status": "Status"
   },
   "deposits": {
-    "title": "Cash Deposits",
-    "recordDeposit": "Record Deposit",
+    "title": "Cash Handovers",
+    "recordDeposit": "Record Handover",
     "verify": "Verify",
     "amount": "Amount"
   },
@@ -215,7 +215,7 @@
     "insights": "Insights",
     "system": "System",
     "emiCalculator": "EMI Calculator",
-    "cashDeposits": "Cash Deposits",
+    "cashDeposits": "Cash Handovers",
     "staff": "Staff",
     "branches": "Branches",
     "loanProducts": "Loan Products",

@@ -21,7 +21,9 @@ function harness() {
       findFirst: jest.fn().mockResolvedValue(actor),
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: agent.id, fullName: 'Synthetic' }]),
+        .mockResolvedValue([
+          { id: agent.id, fullName: 'Synthetic', isActive: true },
+        ]),
     },
     cashDeposit: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -32,8 +34,28 @@ function harness() {
       aggregate: jest
         .fn()
         .mockResolvedValue({ _sum: { amount: new Prisma.Decimal(10) } }),
+      groupBy: jest
+        .fn<
+          Promise<
+            {
+              agentId: string;
+              status?: 'pending' | 'verified' | 'discrepancy';
+              _sum: { amount: Prisma.Decimal | null };
+            }[]
+          >,
+          [{ where: Prisma.CashDepositWhereInput }]
+        >()
+        .mockResolvedValue([]),
     },
     collection: {
+      groupBy: jest
+        .fn<
+          Promise<
+            { collectedById: string; _sum: { amount: Prisma.Decimal | null } }[]
+          >,
+          [{ where: Prisma.CollectionWhereInput }]
+        >()
+        .mockResolvedValue([]),
       aggregate: jest
         .fn<
           Promise<{ _sum: { amount: Prisma.Decimal } }>,
@@ -76,12 +98,20 @@ describe('Cash deposit scope and verification', () => {
       role: 'org_admin',
       branchId: 'branch-a',
     });
-    tx.collection.aggregate
-      .mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(10) } })
-      .mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(50) } });
-    tx.cashDeposit.aggregate
-      .mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(10) } })
-      .mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(20) } });
+    tx.collection.groupBy
+      .mockResolvedValueOnce([
+        { collectedById: agent.id, _sum: { amount: new Prisma.Decimal(10) } },
+      ])
+      .mockResolvedValueOnce([
+        { collectedById: agent.id, _sum: { amount: new Prisma.Decimal(50) } },
+      ]);
+    tx.cashDeposit.groupBy
+      .mockResolvedValueOnce([
+        { agentId: agent.id, _sum: { amount: new Prisma.Decimal(10) } },
+      ])
+      .mockResolvedValueOnce([
+        { agentId: agent.id, _sum: { amount: new Prisma.Decimal(20) } },
+      ]);
     const [row] = await service.getReconciliation(
       'org',
       '2026-01-01',
@@ -221,11 +251,176 @@ describe('Cash deposit scope and verification', () => {
         ],
         branchId: 'branch-a',
       },
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, isActive: true },
+      orderBy: { id: 'asc' },
     });
-    expect(
-      tx.collection.aggregate.mock.calls[0][0].where.collectionMethod,
-    ).toBe('cash');
+    expect(tx.collection.groupBy.mock.calls[0][0].where.collectionMethod).toBe(
+      'cash',
+    );
     expect(result[0].status).toBe('balanced');
+  });
+
+  it('explains partial handovers, unverified balances and dated reversals without subtracting them twice', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      id: 'admin',
+      role: 'org_admin',
+      branchId: null,
+    });
+    tx.staff.findMany.mockResolvedValue([
+      { id: agent.id, fullName: 'Inactive collector', isActive: false },
+    ]);
+    for (const amount of ['40.25', '100.10', '5.25', '20.00'])
+      tx.collection.groupBy.mockResolvedValueOnce([
+        {
+          collectedById: agent.id,
+          _sum: { amount: new Prisma.Decimal(amount) },
+        },
+      ]);
+    for (const amount of ['25.00', '70.00'])
+      tx.cashDeposit.groupBy.mockResolvedValueOnce([
+        { agentId: agent.id, _sum: { amount: new Prisma.Decimal(amount) } },
+      ]);
+    tx.cashDeposit.groupBy.mockResolvedValueOnce([
+      {
+        agentId: agent.id,
+        status: 'pending',
+        _sum: { amount: new Prisma.Decimal('15.50') },
+      },
+      {
+        agentId: agent.id,
+        status: 'discrepancy',
+        _sum: { amount: new Prisma.Decimal('8.75') },
+      },
+    ]);
+    const [row] = await service.getReconciliation(
+      'org',
+      '2026-01-01',
+      '2026-01-31',
+      { ...agent, role: 'org_admin' },
+    );
+    expect(row).toEqual(
+      expect.objectContaining({
+        isActive: false,
+        openingBalance: 30.1,
+        totalCollected: 40.25,
+        totalDeposited: 25,
+        difference: 15.25,
+        closingBalance: 45.35,
+        pendingHandoverBalance: 15.5,
+        disputedHandoverBalance: 8.75,
+        totalReversed: 5.25,
+        reversalsRecordedInPeriod: 20,
+        status: 'discrepancy',
+      }),
+    );
+    expect(tx.collection.groupBy.mock.calls[3][0].where.reversedAt).toEqual({
+      gte: new Date('2025-12-31T18:30:00.000Z'),
+      lt: new Date('2026-01-31T18:30:00.000Z'),
+    });
+    expect(tx.cashDeposit.groupBy.mock.calls[2][0].where).toEqual(
+      expect.objectContaining({
+        depositDate: { lt: new Date('2026-02-01T00:00:00.000Z') },
+        status: { in: ['pending', 'discrepancy'] },
+      }),
+    );
+    for (const call of tx.collection.groupBy.mock.calls)
+      expect(call[0].where).toEqual(
+        expect.objectContaining({
+          organizationId: 'org',
+          collectedById: { in: [agent.id] },
+          collectionMethod: 'cash',
+        }),
+      );
+  });
+
+  it('retains a negative balance when a prior receipt was reversed after a verified handover', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      id: 'admin',
+      role: 'org_admin',
+      branchId: null,
+    });
+    tx.cashDeposit.groupBy
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { agentId: agent.id, _sum: { amount: new Prisma.Decimal(50) } },
+      ]);
+    tx.collection.groupBy
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { collectedById: agent.id, _sum: { amount: new Prisma.Decimal(50) } },
+      ]);
+    const [row] = await service.getReconciliation(
+      'org',
+      '2026-01-01',
+      '2026-01-31',
+      { ...agent, role: 'org_admin' },
+    );
+    expect(row).toEqual(
+      expect.objectContaining({
+        openingBalance: -50,
+        closingBalance: -50,
+        reversalsRecordedInPeriod: 50,
+        status: 'discrepancy',
+      }),
+    );
+  });
+
+  it('does not query financial populations when no staff are in scope', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      id: 'admin',
+      role: 'org_admin',
+      branchId: null,
+    });
+    tx.staff.findMany.mockResolvedValue([]);
+    await expect(
+      service.getReconciliation('org', '2026-01-01', '2026-01-31', {
+        ...agent,
+        role: 'org_admin',
+      }),
+    ).resolves.toEqual([]);
+    expect(tx.collection.groupBy).not.toHaveBeenCalled();
+    expect(tx.cashDeposit.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid aggregated money rather than presenting a plausible balance', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      id: 'admin',
+      role: 'org_admin',
+      branchId: null,
+    });
+    tx.collection.groupBy.mockResolvedValueOnce([
+      { collectedById: agent.id, _sum: { amount: new Prisma.Decimal(-1) } },
+    ]);
+    await expect(
+      service.getReconciliation('org', '2026-01-01', '2026-01-31', {
+        ...agent,
+        role: 'org_admin',
+      }),
+    ).rejects.toThrow('Cash balances require reconciliation');
+  });
+
+  it('denies demoted or inactive report callers before reading any financial data', async () => {
+    const { service, tx } = harness();
+    for (const current of [
+      null,
+      { id: agent.id, role: 'agent', branchId: 'branch-a' },
+    ]) {
+      tx.staff.findFirst.mockResolvedValue(current);
+      await expect(
+        service.getReconciliation('org', '2026-01-01', '2026-01-31', {
+          ...agent,
+          role: 'org_admin',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    }
+    expect(tx.collection.groupBy).not.toHaveBeenCalled();
+    expect(tx.cashDeposit.groupBy).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
 });

@@ -165,8 +165,8 @@
     "status": "स्थिति"
   },
   "deposits": {
-    "title": "नकद जमा",
-    "recordDeposit": "दर्ज करें",
+    "title": "नकद हस्तांतरण",
+    "recordDeposit": "हस्तांतरण दर्ज करें",
     "verify": "सत्यापित करें",
     "amount": "राशि"
   },
@@ -214,7 +214,7 @@
     "insights": "अंतर्दृष्टि",
     "system": "प्रणाली",
     "emiCalculator": "ईएमआई कैलकुलेटर",
-    "cashDeposits": "नकद जमा",
+    "cashDeposits": "नकद हस्तांतरण",
     "staff": "स्टाफ",
     "branches": "शाखाएं",
     "loanProducts": "ऋण उत्पाद",

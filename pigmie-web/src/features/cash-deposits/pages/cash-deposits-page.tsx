@@ -50,13 +50,27 @@ interface ReconciliationSummary {
   totalDeposited: number;
   openingBalance: number;
   closingBalance: number;
+  totalCollected: number;
+  pendingHandoverBalance: number;
+  disputedHandoverBalance: number;
+  totalReversed: number;
+  reversalsRecordedInPeriod: number;
+  isActive: boolean;
 }
+
+const money = (amount: number) =>
+  `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const indiaDate = (date = new Date()) =>
   new Date(date.getTime() + 19800000).toISOString().slice(0, 10);
 
 const depositSchema = z.object({
-  amount: z.number().min(1, "Amount must be greater than 0"),
+  amount: z
+    .number()
+    .finite()
+    .min(0.01, "Amount must be greater than 0")
+    .max(9999999999.99)
+    .multipleOf(0.01, "Use up to two decimal places"),
   notes: z.string().optional(),
 });
 
@@ -72,7 +86,16 @@ export function CashDepositsPage() {
     userRole === "branch_manager" ||
     userRole === "accountant";
   const canVerify = userRole === "org_admin" || userRole === "branch_manager";
+  const canRecord = userRole === "agent" || canVerify;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [startDate, setStartDate] = useState(() =>
+    indiaDate(new Date(Date.now() - 30 * 86400000)),
+  );
+  const [endDate, setEndDate] = useState(() => indiaDate());
+  const validRange =
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
+    startDate <= endDate;
   const queryClient = useQueryClient();
 
   const {
@@ -84,7 +107,11 @@ export function CashDepositsPage() {
     resolver: zodResolver(depositSchema),
   });
 
-  const { data: deposits = [], isLoading } = useQuery<CashDeposit[]>({
+  const {
+    data: deposits = [],
+    isLoading,
+    isError: depositsError,
+  } = useQuery<CashDeposit[]>({
     queryKey: ["cash-deposits"],
     queryFn: async () => {
       const res = await apiClient.get("/cash-deposits");
@@ -92,17 +119,19 @@ export function CashDepositsPage() {
     },
   });
 
-  const { data: summary } = useQuery<ReconciliationSummary[]>({
-    queryKey: ["cash-deposits-reconciliation"],
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryError,
+  } = useQuery<ReconciliationSummary[]>({
+    queryKey: ["cash-deposits-reconciliation", startDate, endDate],
     queryFn: async () => {
-      const today = indiaDate();
-      const thirtyDaysAgo = indiaDate(new Date(Date.now() - 30 * 86400000));
       const res = await apiClient.get(
-        `/cash-deposits/reconciliation?startDate=${thirtyDaysAgo}&endDate=${today}`,
+        `/cash-deposits/reconciliation?startDate=${startDate}&endDate=${endDate}`,
       );
       return res.data;
     },
-    enabled: isAdmin,
+    enabled: isAdmin && validRange,
   });
 
   const recordMutation = useMutation({
@@ -149,36 +178,75 @@ export function CashDepositsPage() {
             Manage and verify daily cash handovers
           </p>
         </div>
-        {!isAdmin && (
+        {canRecord && (
           <Button onClick={() => setIsDialogOpen(true)} className="gap-2">
             <Wallet className="w-4 h-4" />
-            Record Deposit
+            {t("deposits.recordDeposit")}
           </Button>
         )}
       </div>
 
-      {isAdmin && summary && (
+      {isAdmin && (
+        <div className="flex flex-wrap gap-4 items-end">
+          <label className="space-y-1 text-sm">
+            From
+            <Input
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+            />
+          </label>
+          <label className="space-y-1 text-sm">
+            Through
+            <Input
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+            />
+          </label>
+          {!validRange && (
+            <p role="alert" className="text-sm text-destructive">
+              Choose valid dates with the start on or before the end.
+            </p>
+          )}
+          {validRange && summaryLoading && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading cash balances...
+            </p>
+          )}
+          {validRange && summaryError && (
+            <p role="alert" className="text-sm text-destructive">
+              Cash balances could not be loaded. Try again before relying on
+              these totals.
+            </p>
+          )}
+        </div>
+      )}
+
+      {isAdmin && validRange && !summaryError && summary && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card className="glass border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Pending Verification
+                Unverified handovers through {endDate}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
                 ₹
-                {deposits
-                  .filter((deposit) => deposit.status === "pending")
-                  .reduce((sum, deposit) => sum + Number(deposit.amount), 0)
-                  .toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                {summary
+                  .reduce((sum, row) => sum + row.pendingHandoverBalance, 0)
+                  .toLocaleString("en-IN", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
               </div>
             </CardContent>
           </Card>
           <Card className="glass border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Verified handovers in selected 31-day period
+                Verified handovers from {startDate} through {endDate}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -186,21 +254,29 @@ export function CashDepositsPage() {
                 ₹
                 {summary
                   .reduce((sum, row) => sum + row.totalDeposited, 0)
-                  .toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  .toLocaleString("en-IN", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
               </div>
             </CardContent>
           </Card>
         </div>
       )}
 
-      {isAdmin && summary && (
+      {isAdmin && validRange && !summaryError && summary && (
         <Card>
           <CardHeader>
             <CardTitle>Recorded cash balances</CardTitle>
             <p className="text-sm text-muted-foreground">
               Opening and closing balances use current record statuses and
-              business dates. This is a ledger comparison, not proof of physical
-              cash or a historical status snapshot.
+              business dates. Closing = opening + cash collected − verified
+              handovers. Pending and disputed handovers do not reduce the
+              balance. Later reversals can change earlier balances; reversal
+              activity is shown separately using India time. A reversal does not
+              prove a cash refund. These ledger balances do not prove physical
+              cash. Unverified and disputed amounts include earlier handovers
+              through the selected end date.
             </p>
           </CardHeader>
           <CardContent>
@@ -209,27 +285,66 @@ export function CashDepositsPage() {
                 <TableRow>
                   <TableHead>Staff</TableHead>
                   <TableHead>Opening</TableHead>
+                  <TableHead>Collected</TableHead>
+                  <TableHead>Verified handovers</TableHead>
+                  <TableHead>Unverified</TableHead>
+                  <TableHead>Disputed</TableHead>
+                  <TableHead>Reversal activity</TableHead>
                   <TableHead>Closing</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {summary.map((row) => (
                   <TableRow key={row.agentId}>
-                    <TableCell>{row.agentName}</TableCell>
+                    <TableCell>
+                      {row.agentName}
+                      {!row.isActive && (
+                        <Badge variant="outline" className="ml-2">
+                          Inactive
+                        </Badge>
+                      )}
+                    </TableCell>
                     <TableCell>
                       ₹
                       {row.openingBalance.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
                     </TableCell>
                     <TableCell>
+                      {money(row.totalCollected)}
+                      {row.totalReversed > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Excludes {money(row.totalReversed)} in reversed
+                          receipts dated in this period
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell>{money(row.totalDeposited)}</TableCell>
+                    <TableCell>{money(row.pendingHandoverBalance)}</TableCell>
+                    <TableCell>{money(row.disputedHandoverBalance)}</TableCell>
+                    <TableCell>
+                      {money(row.reversalsRecordedInPeriod)}
+                    </TableCell>
+                    <TableCell>
                       ₹
                       {row.closingBalance.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
                     </TableCell>
                   </TableRow>
                 ))}
+                {summary.length === 0 && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={8}
+                      className="text-center text-muted-foreground"
+                    >
+                      No staff cash records in scope.
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -258,6 +373,16 @@ export function CashDepositsPage() {
                     className="text-center py-8 text-muted-foreground"
                   >
                     Loading deposits...
+                  </TableCell>
+                </TableRow>
+              ) : depositsError ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={isAdmin ? 5 : 4}
+                    className="text-center py-8 text-destructive"
+                    role="alert"
+                  >
+                    Handovers could not be loaded. Reconnect and try again.
                   </TableCell>
                 </TableRow>
               ) : deposits.length === 0 ? (
@@ -331,7 +456,7 @@ export function CashDepositsPage() {
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="glass border-border">
           <DialogHeader>
-            <DialogTitle>Record Cash Deposit</DialogTitle>
+            <DialogTitle>Record Cash Handover</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
             <div className="space-y-2">
@@ -341,6 +466,8 @@ export function CashDepositsPage() {
               </label>
               <Input
                 type="number"
+                min="0.01"
+                step="0.01"
                 {...register("amount", { valueAsNumber: true })}
                 placeholder="Enter amount"
                 className="bg-muted/50 border-border"
@@ -366,7 +493,7 @@ export function CashDepositsPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={recordMutation.isPending}>
-                Record Deposit
+                {t("deposits.recordDeposit")}
               </Button>
             </div>
           </form>
