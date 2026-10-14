@@ -154,3 +154,15 @@ Native work stays deferred while the core web/device acceptance is completed.
 7. Expiry: expired/unprepared/switched accounts cannot start new offline capture; existing payments remain preserved for recovery.
 8. Concurrency: always-run mutation commits locally instead of pausing in React Query's volatile offline mutation cache; same per-loan and cross-tab transaction/lock/idempotency checks remain. A pending-save unload warning is best effort, not a durability guarantee.
 9. Failure: only transaction completion returns saved; quota/storage errors block success. New capture through the ordinary form uses the same offline authorization as the prepared page. Server failure preserves the original outbox operation.
+
+## Collections readiness entry point — design
+
+1. Access: visible to agents in their existing protected collection route; session/MFA still required by preparation.
+2. Modification: preparation invokes the existing scoped service and saved lease, never creates payments.
+3. Forgery: display state is not authority; actual capture retains all session/owner/loan/date checks.
+4. Client: status is derived from the existing validated snapshot, not a local ready flag.
+5. Storage: separate existing workspace/outbox; no clearing, migration or browser grants.
+6. Secrets: show date/loan count/expiry only; no credentials, account IDs or loan identities in readiness notices.
+7. Expiry: refresh status at lease expiry, account change, focus and connectivity events; no stale account readiness display.
+8. Concurrency: block duplicate preparation clicks and ignore stale async reads; cross-tab workspace events refresh status.
+9. Failure: storage/read/preparation failures visibly block readiness without claiming saved payment loss. Offline users get reconnection guidance; existing outbox is preserved.

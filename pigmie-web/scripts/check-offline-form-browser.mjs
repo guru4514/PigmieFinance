@@ -3,6 +3,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { syntheticBrowser } from "./synthetic-browser.mjs";
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+let activeStaff = 2;
 let browser,
   phase = "startup",
   requests = 0,
@@ -18,7 +19,7 @@ try {
         return {
           body: {
             userType: "staff",
-            id: id(2),
+            id: id(activeStaff),
             organizationId: id(3),
             branchId: null,
             role: "agent",
@@ -80,16 +81,38 @@ try {
     ),
   );
   await browser.call("Page.reload");
-  await browser.until(() => browser.visible("Prepare assigned data"));
-  await browser.until(() =>
-    browser.evaluate(
-      "![...document.querySelectorAll('button')].find(b=>b.textContent==='Prepare assigned data').disabled",
-    ),
-  );
-  await browser.click("Prepare assigned data");
-  await browser.until(() => browser.visible("Prepared 1 loans"));
   await browser.navigate("/app/collections/today");
   await browser.until(() => browser.visible("Synthetic borrower"));
+  phase = "clear preparation requirement and connected preparation";
+  await browser.until(() =>
+    browser.visible("Preparation required for offline recording"),
+  );
+  await browser.call("Network.emulateNetworkConditions", {
+    offline: true,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await browser.until(() =>
+    browser.evaluate(
+      "[...document.querySelectorAll('button')].find(b=>b.textContent==='Prepare offline work').disabled",
+    ),
+  );
+  assert(await browser.visible("Reconnect to prepare or renew access"));
+  await browser.call("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await browser.until(() =>
+    browser.evaluate(
+      "![...document.querySelectorAll('button')].find(b=>b.textContent==='Prepare offline work').disabled",
+    ),
+  );
+  await browser.click("Prepare offline work");
+  await browser.until(() => browser.visible("Ready offline until"));
+  assert(await browser.visible("1 assigned loan entries prepared"));
   await browser.evaluate(
     "[...document.querySelectorAll('h3')].find(e=>e.textContent==='Synthetic borrower').click()",
   );
@@ -142,8 +165,27 @@ try {
       requests === 1 && (await browser.evaluate(inspectQueue)).length === 0,
   );
   assert.equal(requests, 1);
+  phase = "readiness expiration and account isolation";
+  await browser.navigate("/app/collections/today");
+  await browser.until(() => browser.visible("Ready offline until"));
+  await browser.evaluate(
+    `new Promise((done,reject)=>{const req=indexedDB.open('pigmie-assigned-offline',1);req.onsuccess=()=>{const db=req.result;const tx=db.transaction('assigned','readwrite');const store=tx.objectStore('assigned');const read=store.get('${id(1)}');read.onsuccess=()=>{store.put({...read.result,expiresAt:Date.now()+1500},'${id(1)}');};tx.oncomplete=()=>{db.close();window.dispatchEvent(new Event('focus'));done(true);};tx.onerror=reject;};req.onerror=reject;})`,
+  );
+  await browser.until(() =>
+    browser.visible("Preparation required for offline recording"),
+  );
+  await browser.click("Prepare offline work");
+  await browser.until(() => browser.visible("Ready offline until"));
+  activeStaff = 99;
+  await browser.session(id(99));
+  await browser.call("Page.reload");
+  await browser.until(() =>
+    browser.visible("Preparation required for offline recording"),
+  );
+  assert(!(await browser.visible("Ready offline until")));
+  assert.equal(requests, 1);
   console.log(
-    "PASS: ordinary form commits offline before acknowledgement, survives reload with original ID, recovers pending entry and syncs once on reconnect; isolated desktop synthetic evidence",
+    "PASS: ordinary form commits offline before acknowledgement, survives reload with original ID, recovers pending entry and syncs once on reconnect; preparation required/ready/offline states, expiry and account isolation; isolated desktop synthetic evidence",
   );
 } catch {
   console.error(

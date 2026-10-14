@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { OfflineReadiness } from "../components/offline-readiness";
 import {
   processSyncQueue,
   type CollectionInput,
@@ -400,7 +400,7 @@ const CollectionCard = ({
 
 export function CollectionsTodayPage() {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const isAccountant = user?.userType === "staff" && user.role === "accountant";
   const [receipt, setReceipt] = useState<ReceiptCollection | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -506,8 +506,8 @@ export function CollectionsTodayPage() {
   // "Left" = customers NOT visited today
   const leftCount = totalCount - visitedCount;
   // Payment coverage is independent of outstanding amounts and partial repayments.
-  const progressPercent = totalCount > 0
-    ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const progressPercent =
+    totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
   const isToday = selectedDate === businessDay();
   const dateLabel = isToday
@@ -522,9 +522,7 @@ export function CollectionsTodayPage() {
       {/* Header and Summary */}
       <div className="mb-6 space-y-4">
         {user?.userType === "staff" && user.role === "agent" && (
-          <Link to="/offline-collections" className="text-primary underline">
-            Prepare or open offline assigned collections
-          </Link>
+          <OfflineReadiness key={session?.user.id} session={session} />
         )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center">
@@ -623,9 +621,16 @@ export function CollectionsTodayPage() {
           ))}
 
         <p className="text-sm text-muted-foreground">
-          Totals use the selected date. Visited means a recorded payment; a partial
-          payment can still leave an amount due. Left means no recorded payment.
-          {!isToday && <> New payments are recorded for {businessDay()}, not the selected date.</>}
+          Totals use the selected date. Visited means a recorded payment; a
+          partial payment can still leave an amount due. Left means no recorded
+          payment.
+          {!isToday && (
+            <>
+              {" "}
+              New payments are recorded for {businessDay()}, not the selected
+              date.
+            </>
+          )}
         </p>
         {/* Stats Grid — Option C */}
         <div className="grid grid-cols-4 gap-2">
@@ -636,7 +641,11 @@ export function CollectionsTodayPage() {
                 {t("collection.due")}
               </p>
               <p className="text-sm font-bold text-foreground">
-                ₹{totalDueToday.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹
+                {totalDueToday.toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
               </p>
             </CardContent>
           </Card>
@@ -647,7 +656,11 @@ export function CollectionsTodayPage() {
                 {t("collection.collectedCaps")}
               </p>
               <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                ₹{collectedAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹
+                {collectedAmount.toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
               </p>
             </CardContent>
           </Card>

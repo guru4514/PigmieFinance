@@ -1,5 +1,41 @@
 # Pigmie Finance: feature review and improvement plan
 
+## Current implementation status — 15 October 2026
+
+This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
+
+**Current position: backlog 14's core web readiness/capture/recovery and backlog 15's quick collection/receipt workflows are implemented and verified within the documented boundaries.** The user manually verified agent access, assignments and prepared offline recording/reconnection; screenshots exposed date selection, missing preparation and volatile paused mutations, which were investigated and corrected. Physical installed-PWA/device-loss acceptance is still separate. The Collections readiness entry point is now verified; prioritize the remaining backlog 17 operational safeguards before larger import/pilot work.
+
+| ID | Current status | Remaining boundary |
+|---|---|---|
+| 01 | Verified preservation/checkpoints; ongoing discipline | Continue exact changes and secret checks; no destructive resets |
+| 02 | External decision required | Approved lender/state/service role and financial policy |
+| 03 | Development/staging schema alignment verified | Historical missing/inconsistent source facts remain preserved |
+| 04 | Supported actor/scope paths and races verified | Maintain coverage as scope grows; no blanket security-complete claim |
+| 05 | Private evidence and retained upload/retry core verified | Wider legacy/operator and physical-device acceptance |
+| 06 | Immutable terms and supported zero-fee lifecycles verified | Approved nonzero policies/disclosures and historical source terms |
+| 07 | Supported payment/event reconciliation and critical audit core verified | Independent historical/source reconciliation |
+| 08 | Technical cash balances/review/reporting verified | Approved custody/refund/opening policy and operator acceptance |
+| 09 | Scheduled lifecycle/concurrency core verified | Hosted worker/operational rollout acceptance |
+| 10 | Restricted runtime and tenant isolation verified locally/staging | Hosted application secret-store/startup/access acceptance |
+| 11 | Package/install/credential safeguards verified; partial | Remaining advisories, remote settings and coordinated history work |
+| 12 | Core roles/navigation/contracts verified | Further task/language usability follows observed needs |
+| 13 | Authoritative preview/schedule checks verified | Approved product templates and business acceptance |
+| 14 | Core web/desktop evidence + successful user test; readiness entry point verified | Physical Android/iOS, eviction/device loss and field recovery acceptance |
+| 15 | Quick recording and English/Hindi receipt core verified | Broader translated help/errors and observed task timing/comprehension |
+| 16 | Existing import foundation; unified opening migration not complete | Safe previews/mapping/idempotency, approved opening data and accountant review |
+| 17 | Local encrypted restore/platform rehearsal foundation; partial | Independent off-site/key escrow, hosted recovery, monitoring and incident response |
+| 18 | MFA/current-session/recovery/provisioning core verified | Wider lost-device acceptance and independent durable event monitoring |
+| 19 | External policy/approval required | Approved notices, retention, disclosures and grievance procedure |
+| 20 | Channel gates and controlled staging invitation acceptance verified; partial | Wider required-delivery accountability, approved consent/cost/monitoring |
+| 21 | Planned human discovery/onboarding/offer work | Actual observations, interviews, pricing and support ownership |
+| 22 | Not yet admitted to controlled pilot | Applicable technical, operational and business gates above |
+| 23 | Deferred | Native only after measured device/pilot need |
+| 24 | Deferred | Demand and approved repayment/portal privacy/settlement scope |
+
+No overall completion percentage is assigned: external decisions and safety gates are not equivalent to code tasks. Production release and pilot admission remain unapproved.
+
+
 Latest recording continuation, 14 October: backlog 15 now has verified quick cash entry without automatic GPS, exact English/Hindi provisional/confirmed/reversed acknowledgements and restart reopening. Fabricated no-payment/zero-balance receipt behavior is corrected, with exact server PDF evidence. Backlog 18/20 gains controlled staging delivery gates and an exact approved-mailbox allowlist, currently disabled pending actual provider/recipient acceptance. Backend 612 tests, web 136 tests, 19 secret/staging tests, builds/lint and live/synthetic desktop checks passed. Read [workflow evidence](FAST_COLLECTION_WORKFLOW.md). Observed field timing/comprehension, broader translations, device/pilot and delivery-monitoring gates remain open; native is deferred.
 
 Staff activation continuation, 14 October: backlog 18/20 now includes controlled existing-staff Account Setup, provider-owned bounded attempt tracking, durable unknown outcomes, guarded cooldown/recovery and visible expired-link handling. Backend 600 tests, web 131 tests, live staging journal/concurrency with mocked delivery, desktop UI and builds/lint passed. Staging delivery stays suppressed; actual mailbox/recipient acceptance, independent SQL delivery/event monitoring and audited operator reconciliation remain open. See [activation recovery](STAFF_ACTIVATION_RECOVERY.md). Continue backlog 15 while arranging external acceptance; native remains deferred.
