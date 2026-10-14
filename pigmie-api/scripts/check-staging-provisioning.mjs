@@ -140,6 +140,59 @@ try {
   );
   assert.equal(provider.error, null);
   assert.ok(provider.data.user?.app_metadata.pigmie_provisioning_attempt);
+  checkpoint = 'existing-account setup suppression and durable recovery';
+  assert.equal((await staff.accountSetup(orgId, created.id, fixture.admin.id)).deliveryEnabled, false);
+  const suppressed = await staff.accountSetup(orgId, created.id, fixture.admin.id, true);
+  assert.equal(suppressed.reason, 'staging_delivery_suppressed');
+  await assert.rejects(() => staff.accountSetup(orgId, created.id, fixture.manager.id, true));
+  // Real provider reads/journal writes, synthetic delivery adapter: never send email.
+  const oldEnvironment = process.env.APP_ENV;
+  const oldFlag = process.env.STAFF_INVITATIONS_ENABLED;
+  const oldOrigin = process.env.CORS_ORIGIN;
+  const adminProvider = staff.supabaseAdmin.auth.admin;
+  const oldInvite = adminProvider.inviteUserByEmail;
+  const oldRecovery = staff.supabaseAdmin.auth.resetPasswordForEmail;
+  staff.supabaseAdmin.auth.resetPasswordForEmail = async () => { throw new Error('Actual delivery forbidden in verification'); };
+  let deliveries = 0;
+  adminProvider.inviteUserByEmail = async () => {
+    deliveries++;
+    const current = await adminProvider.getUserById(created.authUserId);
+    assert.equal(current.data.user.app_metadata.pigmie_delivery_journal.at(-1).status, 'unknown');
+    return { data: { user: current.data.user }, error: null };
+  };
+  try {
+    process.env.APP_ENV = 'test';
+    process.env.STAFF_INVITATIONS_ENABLED = 'true';
+    process.env.CORS_ORIGIN = 'https://app.example.test';
+    const simultaneous = await Promise.allSettled([
+      staff.accountSetup(orgId, created.id, fixture.admin.id, true),
+      staff.accountSetup(orgId, created.id, fixture.admin.id, true),
+    ]);
+    assert.equal(simultaneous.filter(item => item.status === 'fulfilled').length, 1);
+    assert.equal(deliveries, 1);
+    const restarted = new StaffService(tenant);
+    restarted.supabaseAdmin.auth.admin.inviteUserByEmail = async () => { throw new Error('Unexpected retry blocked by test adapter'); };
+    restarted.supabaseAdmin.auth.resetPasswordForEmail = async () => { throw new Error('Actual delivery forbidden in verification'); };
+    assert.equal((await restarted.accountSetup(orgId, created.id, fixture.admin.id)).status, 'requested');
+    await assert.rejects(() => restarted.accountSetup(orgId, created.id, fixture.admin.id, true));
+    const current = await adminProvider.getUserById(created.authUserId);
+    const metadata = current.data.user.app_metadata;
+    const journal = metadata.pigmie_delivery_journal;
+    journal.at(-1).at = '2020-01-01T00:00:00.000Z';
+    assert.equal((await adminProvider.updateUserById(created.authUserId, { app_metadata: { ...metadata, pigmie_delivery_journal: journal } })).error, null);
+    adminProvider.inviteUserByEmail = async () => { deliveries++; throw new Error('Injected lost acknowledgement'); };
+    assert.equal((await staff.accountSetup(orgId, created.id, fixture.admin.id, true)).status, 'unknown');
+    assert.equal((await restarted.accountSetup(orgId, created.id, fixture.admin.id)).status, 'unknown');
+    await assert.rejects(() => restarted.accountSetup(orgId, created.id, fixture.admin.id, true));
+    assert.equal(deliveries, 2);
+    assert.equal(await prisma.staff.count({ where: { organizationId: orgId, authUserId: created.authUserId } }), 1);
+  } finally {
+    adminProvider.inviteUserByEmail = oldInvite;
+    staff.supabaseAdmin.auth.resetPasswordForEmail = oldRecovery;
+    for (const [key, value] of [['APP_ENV', oldEnvironment], ['STAFF_INVITATIONS_ENABLED', oldFlag], ['CORS_ORIGIN', oldOrigin]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
   checkpoint = 'provider compensation after database failure';
   const brokenTenant = {
     run: (org, callback, options) =>

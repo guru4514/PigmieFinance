@@ -30,9 +30,9 @@ export const useCreateStaff = () => {
   return useMutation({
     mutationFn: (data: Partial<StaffMember>) => 
       apiClient.post('/staff', data).then(r => r.data),
-    onSuccess: (result: { invitation?: { status?: string } }) => {
+    onSuccess: (result: { invitation?: { status?: string; reason?: string } }) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
-      if (result.invitation?.status === 'not_sent') toast.warning('Staff account created. No invitation was sent because staging delivery is disabled. Do not create this account again; use the controlled account setup/recovery process.');
+      if (result.invitation?.status === 'not_sent') toast.warning(result.invitation.reason === 'staging_delivery_suppressed' ? 'Staff account created. No invitation was sent because staging delivery is disabled. Open Account Setup on the existing staff member; do not create it again.' : 'Staff account created. Open Account Setup on the existing staff member to review and request their invitation. No email has been sent yet.');
       else if (result.invitation?.status === 'requested') toast.success('Staff account created; invitation requested. Delivery is not yet confirmed.');
       else toast.info('Staff account created. Invitation delivery has not been confirmed.');
     },

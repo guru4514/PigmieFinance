@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -72,6 +73,34 @@ export class StaffController {
       throw new ForbiddenException('Only staff can access this endpoint');
 
     return this.staffService.update(user.organizationId, id, dto, user.id);
+  }
+
+  @Get(':id/account-setup')
+  @Roles('org_admin')
+  async accountSetup(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (user.type !== 'staff')
+      throw new ForbiddenException('Only staff can access this endpoint');
+    return this.staffService.accountSetup(user.organizationId, id, user.id);
+  }
+
+  @Post(':id/account-setup')
+  @Roles('org_admin')
+  @AuditAction('staff.accountSetup')
+  async requestAccountSetup(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (user.type !== 'staff')
+      throw new ForbiddenException('Only staff can access this endpoint');
+    return this.staffService.accountSetup(
+      user.organizationId,
+      id,
+      user.id,
+      true,
+    );
   }
 
   @Delete(':id')

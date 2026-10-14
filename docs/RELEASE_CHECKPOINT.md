@@ -2,6 +2,12 @@
 
 The application is not yet approved for release. Continue web stabilization before starting the agent mobile app; desktop wrapping remains optional.
 
+## Controlled existing-staff account setup — latest continuation
+
+Staff creation now saves the account without sending email before commit. Administrator Account Setup reviews and reuses that exact active staff/provider identity, with current tenant/actor/MFA checks, ownership/bans, explicit environment delivery gating, a fifteen-minute retry cooldown and bounded provider-owned attempt tracking. Interrupted/ambiguous outcomes remain visible and block another send pending review. Confirmation, requested email and usable password/MFA access are distinct; expired account links/sessions have visible recovery guidance.
+
+Backend **600 tests / 46 suites**, final **54 focused staff tests**, web **131 tests / 15 files**, builds/lint and **18 secret/staging tests** passed. Live staging verified durable journal reads across service instances, one concurrent attempt and unknown-outcome refusal using mocked delivery; fixtures cleaned. Desktop synthetic UI passed; normal staging output restored. See [staff activation recovery](STAFF_ACTIVATION_RECOVERY.md). Staging delivery remains disabled; no actual emails/provider settings or existing financial/outbox identifiers changed. Real sender/redirect/mailbox/recipient activation, independent SQL delivery monitoring and audited operator reconciliation remain open. Continue backlog 15; manual feedback is optional and native remains deferred.
+
 ## Reported field-workflow defects — latest continuation
 
 Branch selectors now use the validated array contract; administrator branch deactivation/reactivation works without deletion or widened permissions. Missing navigation labels, staff profile/deactivation payloads, branch editing for existing staff, joined dates, duplicate 409 handling, suppressed/requested invitation messaging and collection/dashboard unavailable states are corrected. The screenshot loan's first installment is 15 October and it is unassigned; its 14 October exclusion is supported by read-only metadata and staging fixtures, with original terms/rows retained.

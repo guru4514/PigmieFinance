@@ -313,17 +313,12 @@ describe('Staff disclosure and branch scope', () => {
     );
     expect(createUser).not.toHaveBeenCalled();
   });
-  it('fails invitation and removes only the provider account created by this attempt', async () => {
+  it('never sends email before the staff record commits', async () => {
     const { service, tx } = harness();
-    inviteUserByEmail.mockResolvedValue({
-      error: { message: 'Synthetic failure' },
-      data: { user: null },
-    });
-    await expect(service.create('org', fixture, 'admin')).rejects.toThrow(
-      'Staff invitation failed',
-    );
-    expect(tx.staff.create).not.toHaveBeenCalled();
-    expect(deleteUser).toHaveBeenCalledWith('new-auth-user');
+    await service.create('org', fixture, 'admin');
+    expect(tx.staff.create).toHaveBeenCalled();
+    expect(inviteUserByEmail).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
   });
   it('compensates a database write failure after provider creation', async () => {
     const { service, tx } = harness();
@@ -381,10 +376,11 @@ describe('Staff disclosure and branch scope', () => {
       expect(inviteUserByEmail).not.toHaveBeenCalled();
     },
   );
-  it('reports an invitation request without claiming delivered email', async () => {
+  it('requires explicit account setup after saving staff', async () => {
     const { service } = harness();
     expect((await service.create('org', fixture, 'admin')).invitation).toEqual({
-      status: 'requested',
+      status: 'not_sent',
+      reason: 'activation_required',
     });
   });
   it('maps a database duplicate to conflict and compensates only its newly created provider account', async () => {

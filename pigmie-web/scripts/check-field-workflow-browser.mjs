@@ -20,6 +20,8 @@ let member = {
   createdAt: "2026-10-14T06:00:00Z",
 };
 const staffPatches = [];
+let setupMode = 'disabled', setupRequests = 0;
+const setupStatus = () => ({ emailConfirmed: false, kind: 'invitation', status: setupMode === 'unknown' ? 'unknown' : setupMode === 'requested' ? 'requested' : 'not_sent', requestedAt: ['unknown', 'requested'].includes(setupMode) ? '2026-10-14T06:00:00.000Z' : null, retryAt: setupMode === 'requested' ? '2026-10-14T06:15:00.000Z' : null, deliveryEnabled: setupMode !== 'disabled', canRequest: setupMode === 'enabled' });
 try {
   browser = await syntheticBrowser(
     resolve(dirname(fileURLToPath(import.meta.url)), ".."),
@@ -91,6 +93,10 @@ try {
         member = { ...member, ...data };
         return { body: member };
       }
+      if (url.pathname.endsWith('/account-setup')) {
+        if (request.method === 'POST') { setupRequests++; setupMode = 'requested'; }
+        return { body: setupStatus() };
+      }
       if (url.pathname.endsWith("/staff")) return { body: { data: [member] } };
       if (url.pathname.endsWith("/collections/due-today"))
         return failDue
@@ -160,6 +166,24 @@ try {
       `[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === ${JSON.stringify(label)}).click()`,
     );
   };
+  phase = 'account setup suppression';
+  await menu('Account Setup');
+  await browser.until(() => browser.visible('Email delivery is disabled'));
+  assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Request invitation email').disabled"));
+  assert.equal(setupRequests, 0);
+  setupMode = 'enabled';
+  await browser.click('Refresh status');
+  await browser.until(() => browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Request invitation email')?.disabled === false"));
+  await browser.click('Request invitation email');
+  await browser.until(() => browser.visible('Inbox delivery and link acceptance are not confirmed'));
+  assert.equal(setupRequests, 1);
+  assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Request invitation email').disabled"));
+  setupMode = 'unknown';
+  await browser.click('Refresh status');
+  await browser.until(() => browser.visible('Delivery outcome unknown'));
+  assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Request invitation email').disabled"));
+  await browser.call('Page.reload');
+  await browser.until(() => browser.visible('Synthetic agent'));
   await menu("Edit Profile");
   phase = "profile email and branch";
   await browser.until(() => browser.visible("Sign-in email changes require"));
@@ -231,8 +255,13 @@ try {
       "!!document.querySelector('form button[type=submit]')?.disabled",
     ),
   );
+  phase = 'expired account link';
+  await browser.evaluate("localStorage.removeItem('sb-example-auth-token')");
+  await browser.navigate('/update-password');
+  await browser.until(() => browser.visible('This account link is unavailable or has expired'));
+  assert(await browser.evaluate("document.querySelector('form button[type=submit]').disabled"));
   console.log(
-    "PASS: branch array options, translated navigation, truthful suppressed invitation, safe duplicate conflict, deactivate/reactivate, empty due explanation, request/HTML failures and blocked recording on branch-read failure.",
+    "PASS: account setup suppression/request/cooldown/unknown and expired-link recovery; branch array options, translated navigation, truthful suppressed invitation, safe duplicate conflict, deactivate/reactivate, empty due explanation, request/HTML failures and blocked recording on branch-read failure.",
   );
 } catch {
   console.error(

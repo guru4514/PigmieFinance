@@ -184,19 +184,6 @@ export class StaffService {
               'Provider account creation failed',
             );
           createdAuthUserId = data.user.id;
-          if (process.env.APP_ENV !== 'staging') {
-            const frontendUrl =
-              process.env.CORS_ORIGIN || 'http://localhost:5173';
-            const invitation =
-              await this.supabaseAdmin.auth.admin.inviteUserByEmail(dto.email, {
-                redirectTo: frontendUrl + '/update-password',
-              });
-            if (
-              invitation.error ||
-              invitation.data.user?.id !== createdAuthUserId
-            )
-              throw new InternalServerErrorException('Staff invitation failed');
-          }
           const staff = await tx.staff.create({
             select: publicStaffSelect,
             data: {
@@ -216,7 +203,7 @@ export class StaffService {
             invitation:
               process.env.APP_ENV === 'staging'
                 ? { status: 'not_sent', reason: 'staging_delivery_suppressed' }
-                : { status: 'requested' },
+                : { status: 'not_sent', reason: 'activation_required' },
           };
         },
         { timeout: 30000, maxWait: 10000 },
@@ -269,6 +256,233 @@ export class StaffService {
     });
     if (!actor) throw new ForbiddenException('Staff mutation is not permitted');
     return actor;
+  }
+
+  async accountSetup(
+    organizationId: string,
+    id: string,
+    actorId: string,
+    send = false,
+  ) {
+    return this.tenantPrisma.run(
+      organizationId,
+      async (tx) => {
+        const actor = await this.lockMutationActor(
+          tx,
+          organizationId,
+          id,
+          actorId,
+        );
+        if (actor.role !== 'org_admin')
+          throw new ForbiddenException(
+            'Account setup requires an organization administrator',
+          );
+        const staff = await tx.staff.findUnique({
+          where: { id, organizationId },
+          select: publicStaffSelect,
+        });
+        if (!staff) throw new NotFoundException('Staff not found');
+        if (!staff.isActive)
+          throw new ConflictException(
+            'Restore staff access before account setup',
+          );
+        const result = await this.supabaseAdmin.auth.admin
+          .getUserById(staff.authUserId)
+          .catch(() => {
+            throw new InternalServerErrorException(
+              'Account status is unavailable; no email was requested',
+            );
+          });
+        const identity = result.data?.user;
+        if (result.error || !identity)
+          throw new InternalServerErrorException(
+            'Account status is unavailable; no email was requested',
+          );
+        if (
+          identity.id !== staff.authUserId ||
+          identity.email?.toLowerCase() !== staff.email.toLowerCase()
+        )
+          throw new ConflictException(
+            'Account identity mismatch requires operator review',
+          );
+        const bannedUntil = (identity as { banned_until?: string })
+          .banned_until;
+        if (
+          bannedUntil &&
+          (!Number.isFinite(Date.parse(bannedUntil)) ||
+            Date.parse(bannedUntil) > Date.now())
+        )
+          throw new ConflictException(
+            'Provider account restriction requires operator review',
+          );
+        const confirmed = !!identity.email_confirmed_at;
+        if (
+          identity.app_metadata.pigmie_organization_id !== undefined &&
+          identity.app_metadata.pigmie_organization_id !== organizationId
+        )
+          throw new ConflictException(
+            'Account ownership requires operator review',
+          );
+        if (
+          !confirmed &&
+          (identity.app_metadata.pigmie_organization_id !== organizationId ||
+            typeof identity.app_metadata.pigmie_provisioning_attempt !==
+              'string')
+        )
+          throw new ConflictException(
+            'Unconfirmed account ownership requires operator review',
+          );
+        const rawJournal: unknown =
+          identity.app_metadata.pigmie_delivery_journal;
+        type Attempt = {
+          id: string;
+          at: string;
+          kind: 'invitation' | 'recovery';
+          status: 'unknown' | 'requested';
+        };
+        const valid = (value: unknown): value is Attempt => {
+          if (!value || typeof value !== 'object') return false;
+          const item = value as Record<string, unknown>;
+          return (
+            typeof item.id === 'string' &&
+            typeof item.at === 'string' &&
+            Number.isFinite(Date.parse(item.at)) &&
+            ['invitation', 'recovery'].includes(String(item.kind)) &&
+            ['unknown', 'requested'].includes(String(item.status))
+          );
+        };
+        if (
+          rawJournal !== undefined &&
+          (!Array.isArray(rawJournal) || !rawJournal.every(valid))
+        )
+          throw new ConflictException(
+            'Account delivery journal requires operator review',
+          );
+        const journal: Attempt[] = rawJournal ?? [];
+        const last = journal[journal.length - 1];
+        const retryAt = last
+          ? new Date(Date.parse(last.at) + 15 * 60_000).toISOString()
+          : null;
+        const enabled =
+          process.env.APP_ENV !== 'staging' &&
+          process.env.STAFF_INVITATIONS_ENABLED === 'true';
+        const view = () => ({
+          emailConfirmed: confirmed,
+          status: last?.status ?? 'not_sent',
+          kind: confirmed ? 'recovery' : 'invitation',
+          requestedAt: last?.at ?? null,
+          retryAt,
+          deliveryEnabled: enabled,
+          canRequest:
+            enabled &&
+            last?.status !== 'unknown' &&
+            (!retryAt || Date.parse(retryAt) <= Date.now()),
+        });
+        if (!send) return view();
+        if (!enabled)
+          return {
+            ...view(),
+            reason:
+              process.env.APP_ENV === 'staging'
+                ? 'staging_delivery_suppressed'
+                : 'delivery_disabled',
+          };
+        if (!view().canRequest)
+          throw new ConflictException(
+            last?.status === 'unknown'
+              ? 'Delivery outcome is unknown. Operator review is required before retrying.'
+              : 'Wait fifteen minutes before requesting another account email',
+          );
+        const origin = process.env.CORS_ORIGIN;
+        let redirect: string;
+        try {
+          const url = new URL(origin ?? '');
+          if (
+            url.origin !== origin ||
+            url.username ||
+            url.password ||
+            (url.protocol !== 'https:' &&
+              !(
+                process.env.APP_ENV !== 'production' &&
+                url.protocol === 'http:' &&
+                ['localhost', '127.0.0.1'].includes(url.hostname)
+              ))
+          )
+            throw new Error();
+          redirect = url.origin + '/update-password';
+        } catch {
+          throw new BadRequestException(
+            'A verified application origin is required for account email',
+          );
+        }
+        const attempt: Attempt = {
+          id: randomUUID(),
+          at: new Date().toISOString(),
+          kind: confirmed ? 'recovery' : 'invitation',
+          status: 'unknown',
+        };
+        const history = [...journal.slice(-15), attempt];
+        const persist = async () => {
+          const write = await this.supabaseAdmin.auth.admin.updateUserById(
+            staff.authUserId,
+            {
+              app_metadata: {
+                ...identity.app_metadata,
+                pigmie_delivery_journal: history,
+              },
+            },
+          );
+          if (write.error || write.data.user?.id !== staff.authUserId)
+            throw new Error('Journal persistence failed');
+        };
+        try {
+          await persist();
+        } catch {
+          throw new InternalServerErrorException(
+            'Account email was not requested because delivery tracking could not be saved',
+          );
+        }
+        try {
+          if (confirmed) {
+            const delivery =
+              await this.supabaseAdmin.auth.resetPasswordForEmail(staff.email, {
+                redirectTo: redirect,
+              });
+            if (delivery.error) throw new Error('Delivery uncertain');
+          } else {
+            const delivery =
+              await this.supabaseAdmin.auth.admin.inviteUserByEmail(
+                staff.email,
+                { redirectTo: redirect },
+              );
+            if (delivery.error || delivery.data.user?.id !== staff.authUserId)
+              throw new Error('Delivery uncertain');
+          }
+          attempt.status = 'requested';
+          await persist();
+          return {
+            ...view(),
+            status: 'requested',
+            kind: attempt.kind,
+            requestedAt: attempt.at,
+            retryAt: new Date(
+              Date.parse(attempt.at) + 15 * 60_000,
+            ).toISOString(),
+            canRequest: false,
+          };
+        } catch {
+          // The pre-send marker survives crashes and database rollback. Never resend automatically.
+          return {
+            ...view(),
+            status: 'unknown',
+            kind: attempt.kind,
+            requestedAt: attempt.at,
+            canRequest: false,
+          };
+        }
+      },
+      { timeout: 60000, maxWait: 10000 },
+    );
   }
 
   async update(

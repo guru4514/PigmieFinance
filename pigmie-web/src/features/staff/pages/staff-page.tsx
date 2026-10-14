@@ -22,6 +22,7 @@ import { Input } from '@/shared/components/ui/input';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { useBranches } from '@/features/branches/hooks/use-branches';
+import { AccountSetup } from '../components/account-setup';
 
 const roleIcons: Record<string, React.ElementType> = {
   org_admin: Shield,
@@ -44,6 +45,7 @@ function StaffRowActions({ member }: { member: StaffMember }) {
   const [selectedBranch, setSelectedBranch] = useState(member.branchId ?? 'none');
   
   const [isEditRoleOpen, setIsEditRoleOpen] = useState(false);
+  const [isAccountSetupOpen, setIsAccountSetupOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState<StaffRole>(member.role);
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -81,6 +83,9 @@ function StaffRowActions({ member }: { member: StaffMember }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setIsAccountSetupOpen(true)} disabled={!member.isActive}>
+              <Shield className="mr-2 h-4 w-4" />Account Setup
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => { setProfileForm({ fullName: member.fullName, email: member.email || '' }); setSelectedBranch(member.branchId ?? 'none'); setIsEditProfileOpen(true); }}>
               <User className="mr-2 h-4 w-4" />
               Edit Profile
@@ -103,6 +108,12 @@ function StaffRowActions({ member }: { member: StaffMember }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </RoleGate>
+
+      <Dialog open={isAccountSetupOpen} onOpenChange={setIsAccountSetupOpen}>
+        <DialogContent><DialogHeader><DialogTitle>Account Setup for {member.fullName}</DialogTitle></DialogHeader>
+          {isAccountSetupOpen && <AccountSetup key={member.id} id={member.id} />}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isEditRoleOpen} onOpenChange={setIsEditRoleOpen}>
         <DialogContent className="sm:max-w-[425px] bg-card border-border text-foreground">
