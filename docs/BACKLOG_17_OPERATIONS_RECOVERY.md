@@ -2,6 +2,8 @@
 
 ## Objective and completion rule
 
+Latest migration investigation: [15 October evidence](MIGRATION_HISTORY_INVESTIGATION_2026-10-15.md). Prisma-compatible line endings explain seven raw mismatches, but 0006 remains unmatched in both sources; current object agreement and the unsuccessful local original-blob search do not establish historical bytes. Strict release history checks remain failed. The new read-only diagnostic and all 54 script tests passed with the documented sandbox rerun; no data/history mutation or paid activation occurred.
+
 Finish backup, restore, monitoring and incident response against backlog 17 in PIGMIE_FINANCE_IMPROVEMENT_PLAN.md. A working script or local rehearsal alone does not prove independent off-site durability, key escrow or hosted Auth/Storage/ACL recovery. Preserve source payments, audit rows, identifiers, encrypted archives and existing cleanup journals. Native remains deferred.
 
 Latest authority: [the requested seven-part GitHub/R2 audit](GITHUB_BACKUP_R2_AUDIT_2026-10-15.md) supersedes older pending-approval/publication statements below. The user declined R2 activation; R2 remains off. Earlier argument-safety code is pushed on the feature branch, not main; latest hardening remains local. GitHub backup still has zero successful runs. The broader non-R2 audit found lint/end-to-end/history/historical-reconstruction gates that remain explicit failures, rather than an all-green claim.

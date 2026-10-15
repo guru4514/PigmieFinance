@@ -1,5 +1,13 @@
 # Release checkpoint — 2026-10-14
 
+## Migration evidence continuation — 15 October 2026
+
+Continued from 16ed9ea without changing source SQL or database history. See [migration investigation](MIGRATION_HISTORY_INVESTIGATION_2026-10-15.md): both environments have ten completed expected rows; seven raw differences match the installed Prisma engine's line-ending rules, and 0006 remains unexplained including legacy unpadded formatting. Current 0006 objects match an isolated fresh replay (10 columns, 8 constraints, 3 indexes, trigger and function), but no original-byte match was found in 1,463 local Git candidate blobs. Object agreement is not applied-script provenance; exact release checks remain failed.
+
+Added a read-only, value-free history diagnostic and five tests; all 54 standalone script tests passed on an unrestricted rerun after Windows sandbox denied an existing monitor-test atomic file replacement. Nine focused diagnostic/current-history tests passed. No app behavior, financial identifier, migration history or provider configuration changed. Cloudflare still offers R2 subscription activation; no approval is pending and no billable service was activated. Legacy end-to-end/lint, hosted recovery and off-site/escrow/alerts remain open. No new push, successful GitHub backup workflow or deployment is claimed. Native and physical-device acceptance stay deferred.
+
+API build, focused formatting, working-file secret scan and diff whitespace checks also passed. Git-index credential inspection is required before the exact local commit; private evidence, environments, archives and keys are excluded.
+
 ## Latest requested GitHub/R2 audit — 15 October 2026
 
 Read [GITHUB_BACKUP_R2_AUDIT_2026-10-15.md](GITHUB_BACKUP_R2_AUDIT_2026-10-15.md) for the authoritative seven-part audit. R2 is confirmed not activated and the user declined billing; no approval is pending. Fresh GitHub metadata shows the backup workflow manually disabled, all 25 runs inspected and zero successes. The original argument failure was reproduced and the corrected command created a real archive in a disposable local fixture without R2. Correction to earlier publication wording: cbe39f7/076c40e are already pushed to the remote feature branch, but not main; eb77fd2/aac889e remain local. No new push, trigger, secret entry or paid activation occurred.
