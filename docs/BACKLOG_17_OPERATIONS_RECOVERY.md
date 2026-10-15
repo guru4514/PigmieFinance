@@ -2,6 +2,8 @@
 
 ## Objective and completion rule
 
+Latest platform-transfer increment: [guarded encrypted platform uploader](PLATFORM_BACKUP_UPLOAD_VERIFICATION.md) now supplies the missing operator transfer path, with authenticated project binding, retained attempt evidence, conditional unique writes and bounded ambiguous failure. Actual existing-archive check-only made zero remote requests; SDK-stub and filesystem/disk-failure tests are local evidence. 671 backend tests/55 suites, 57 standalone tests, final expanded CLI rerun, API build/package and focused checks passed. No R2 activation, remote upload/receipt, retention/escrow or hosted acceptance occurred. This narrows B17-05's code gap without closing its external gate.
+
 Latest migration investigation: [15 October evidence](MIGRATION_HISTORY_INVESTIGATION_2026-10-15.md). Prisma-compatible line endings explain seven raw mismatches, but 0006 remains unmatched in both sources; current object agreement and the unsuccessful local original-blob search do not establish historical bytes. Strict release history checks remain failed. The new read-only diagnostic and all 54 script tests passed with the documented sandbox rerun; no data/history mutation or paid activation occurred.
 
 Finish backup, restore, monitoring and incident response against backlog 17 in PIGMIE_FINANCE_IMPROVEMENT_PLAN.md. A working script or local rehearsal alone does not prove independent off-site durability, key escrow or hosted Auth/Storage/ACL recovery. Preserve source payments, audit rows, identifiers, encrypted archives and existing cleanup journals. Native remains deferred.
@@ -100,7 +102,7 @@ Final local verification for this increment: **661 backend tests / 53 suites**, 
 | B17-02 | Durable start/outcome, partial failure, multiple-worker IDs, least privilege and stale detection verified; financial lifecycle suite passed | Hosted scheduler rollout/age observation |
 | B17-03 | Independent local monitor, retained outage/recovery and restart/write/lock checks verified | Independent external periodic runner and approved delivered alert/runner-failure proof |
 | B17-04 | Existing visible outbox conflicts and durable unknown delivery preserved; containment procedure documented | Central operational sync/delivery detection and hosted provider interruption acceptance |
-| B17-05 | Existing encrypted writer and separate freshness evidence path available | Repair failed disabled remote workflow, actual upload, retention and deletion-failure tests |
+| B17-05 | Encrypted database writer, guarded existing-platform-bundle transfer and separate freshness evidence path verified locally | Repair failed disabled remote workflow, actual approved platform upload, retention and deletion-failure tests |
 | B17-06 | Authenticated reader/tamper foundation retained | Actual separate off-site retrieval and independently held matching archive/PII keys |
 | B17-07 | Fresh database-clock snapshot observations, exact financial controls and restored row/catalog equality verified | Select and verify the actual independent off-site recovery point; approve RPO/RTO/loss interval |
 | B17-08 | Fresh development/staging isolated restore and synthetic private-byte round trip passed | Compatible clean hosted recovery destination with owners/grants/RLS/Auth/MFA/revocation/private Storage admission |

@@ -1,5 +1,11 @@
 # Release checkpoint — 2026-10-14
 
+## Platform transfer continuation — 15 October 2026
+
+Added a guarded operator transfer path for existing encrypted database-plus-private-Storage bundles; see [verification](PLATFORM_BACKUP_UPLOAD_VERIFICATION.md). It authenticates/project-binds before sending, reads only bounded contained ciphertext, preserves flushed candidate/result journals, uses UUID conditional creation and performs no automatic retries/deletes. Timeouts/lost responses remain requires-review; acknowledgement never becomes independent recovery evidence. Existing database-only CI remains unchanged and remotely disabled.
+
+Actual staging archive preflight passed with exact ciphertext and zero remote requests. Local SDK-substitution tests prove journal-before-send, candidate/result disk failures, conditional headers and retained uncertain outcomes. **671 backend tests / 55 suites**, **57 standalone tests** and the final expanded CLI targeted rerun passed; API build, runtime package, focused lint, formatting, whitespace and source credential scans passed. Windows sandbox denied the first existing loopback and disposable junction tests; unrestricted reruns passed without changing controls. Git-index inspection precedes the local commit. No source financial/auth/Storage mutation, paid activation, off-site receipt, hosted/device claim, new push or successful GitHub backup workflow occurred. All external backlog-17 and recorded migration/legacy-lint/end-to-end gates stay open.
+
 ## Migration evidence continuation — 15 October 2026
 
 Continued from 16ed9ea without changing source SQL or database history. See [migration investigation](MIGRATION_HISTORY_INVESTIGATION_2026-10-15.md): both environments have ten completed expected rows; seven raw differences match the installed Prisma engine's line-ending rules, and 0006 remains unexplained including legacy unpadded formatting. Current 0006 objects match an isolated fresh replay (10 columns, 8 constraints, 3 indexes, trigger and function), but no original-byte match was found in 1,463 local Git candidate blobs. Object agreement is not applied-script provenance; exact release checks remain failed.
