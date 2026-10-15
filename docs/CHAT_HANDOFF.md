@@ -1,6 +1,12 @@
 # Pigmie Finance continuation handoff
 
-## Latest active objective — 15 October 2026
+## Latest continuation — 16 October 2026
+
+The lint/end-to-end repair is saved locally at **6a132ea**. Backlog 16's contact-only import core is implemented and reviewed: explicit CSV mapping, authoritative row preview, whole-batch validation, visible duplicate skips/conflicts, atomic contact/audit receipt writes and durable same-source retry/restart recovery. See [CONTACT_IMPORT_VERIFICATION.md](CONTACT_IMPORT_VERIFICATION.md) for boundaries and evidence: **686 backend tests / 57 suites**, **16 full-module HTTP tests on Node 22**, **149 web tests / 17 files**, full API lint/type/build/package, actual restricted staging concurrency/restart/rollback/200-row checks and isolated desktop workflow passed. Staging synthetic fixtures were removed with absence verified; original financial/audit hashes were unchanged. Five pre-existing web lint warnings remain.
+
+Financial opening imports remain unavailable until approved source data and reconciliation rules exist; wider backlog 16/export round-trip acceptance is not complete. Backlog 17 stays blocked, R2 remains declined, native stays deferred and migration 0006/provenance remains untouched. No external backup audit, public push, hosted rollout, billable activation or real contact/financial import occurred in this continuation. Earlier instructions prioritizing backlog 17 or calling its goal active are historical and superseded by the user's explicit direction. Complete source/index checks and save the reviewed contact-import local commit; then retain these gates rather than inventing opening data or resuming external backup work.
+
+## Previous repair objective — 15 October 2026
 
 New explicit user direction supersedes older continuation instructions: keep backlog 17 blocked/R2 declined and do not repeat backup audits; fix full lint/end-to-end failures, save reviewed local commit/checkpoint, then implement backlog 16 contact import preview/validation/duplicates/retry safety. Financial opening imports stay gated on approved source data/reconciliation. See [LINT_E2E_REPAIR_2026-10-15.md](LINT_E2E_REPAIR_2026-10-15.md): full lint/typecheck, 671 backend tests/55 suites, full-module 13-test isolated HTTP suite, API build/package and five focused script tests pass. Production HTTP setup is shared unchanged, real JWT/MFA/roles/rate limiting retained; no rule/test disabled. Migration 0006 and its provenance remain unchanged. No new public push or external operation occurred.
 

@@ -1,4 +1,12 @@
-# Release checkpoint — 2026-10-14
+# Release checkpoint — updated 2026-10-16
+
+## Reviewed contact import core — 16 October 2026
+
+The preceding lint/end-to-end repair is committed locally at **6a132ea**. Backlog 16 now has a contact-only mapping/preview/commit workflow with authoritative validation, explicit duplicates/conflicts, atomic contact and audit receipt writes, and same-source retry/restart recovery. Account changes invalidate the form and late responses. Current MFA/session/role/assignment checks remain authoritative. Legacy import SQL failures now abort the entire transaction rather than claiming partial success. See [detailed verification and limits](CONTACT_IMPORT_VERIFICATION.md).
+
+Passed: **686 backend tests / 57 suites**, **16 full-module HTTP tests on actual Node 22.23.3**, **149 web tests / 17 files**, full API lint (zero errors/warnings), API/web typechecks, API build and runtime package verification. Web lint retains five existing warnings. Actual restricted staging tests prove concurrent single commit, independent-process receipt replay, current permission/assignment checks, audit/unique-conflict rollback and the maximum 200-row import. Original financial/audit hashes stayed unchanged; synthetic fixtures were removed with absence verified. Isolated desktop testing covers preview/mapping, invalid rows, duplicate skips, lost-response retry, reload receipt recovery and account switching; no physical-device or hosted acceptance is claimed.
+
+Financial opening-balance/schedule/allocation imports remain gated on approved source data and reconciliation rules; backlog 16 is partial, not complete. Backlog 17 remains blocked; R2 stays declined. No repeated backup audit, remote publication, provider email, billable activation, schema/history/checksum change or real source-data import occurred. Migration 0006's unresolved provenance is preserved. Native remains deferred. Source/index checks and a reviewed local contact-import commit complete this increment; deployment and remote CI results remain separate gates.
 
 ## Full lint and end-to-end repair — 15 October 2026
 

@@ -1,10 +1,10 @@
 # Pigmie Finance: feature review and improvement plan
 
-## Current implementation status — 15 October 2026
+## Current implementation status — 16 October 2026
 
 This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
 
-**Current position: backlog 14's core web readiness/capture/recovery and backlog 15's quick collection/receipt workflows are implemented and verified within the documented boundaries.** The user manually verified agent access, assignments and prepared offline recording/reconnection; screenshots exposed date selection, missing preparation and volatile paused mutations, which were investigated and corrected. Physical installed-PWA/device-loss acceptance is still separate. The Collections readiness entry point is now verified; prioritize the remaining backlog 17 operational safeguards before larger import/pilot work.
+**Current position: backlog 16's contact-only import core is implemented and verified; financial opening migration remains gated.** The lint/end-to-end repair is saved locally at 6a132ea. Contact CSV mapping, authoritative previews, row validation, duplicate review and atomic durable retry receipts now have backend, restricted staging and desktop evidence; see [verification](CONTACT_IMPORT_VERIFICATION.md). Backlog 14/15's documented web cores remain preserved. The user's current direction keeps backlog 17 blocked and R2 declined; do not resume backup audits as a substitute for external admission. Financial imports require approved source data and reconciliation rules, and physical-device/hosted/pilot acceptance remains separate.
 
 | ID | Current status | Remaining boundary |
 |---|---|---|
@@ -23,7 +23,7 @@ This dated register is the current progress summary; older continuation paragrap
 | 13 | Authoritative preview/schedule checks verified | Approved product templates and business acceptance |
 | 14 | Core web/desktop evidence + successful user test; readiness entry point verified | Physical Android/iOS, eviction/device loss and field recovery acceptance |
 | 15 | Quick recording and English/Hindi receipt core verified | Broader translated help/errors and observed task timing/comprehension |
-| 16 | Existing import foundation; unified opening migration not complete | Safe previews/mapping/idempotency, approved opening data and accountant review |
+| 16 | Contact-only mapping/preview/validation/duplicate review and atomic retry/restart receipts verified | Approved financial opening source data/rules, schedules/allocations, accountant reconciliation and export round-trip acceptance; unified migration remains incomplete |
 | 17 | Blocked on external admission: durable job evidence, local outage monitor, fresh exact-total restores, guarded encrypted platform transfer and runbook verified locally | Approved independent storage/custody, external alerts, hosted Auth/Storage recovery, history/release gates and owner admission; see BACKLOG_17_COMPLETION_AUDIT_2026-10-15.md |
 | 18 | MFA/current-session/recovery/provisioning core verified | Wider lost-device acceptance and independent durable event monitoring |
 | 19 | External policy/approval required | Approved notices, retention, disclosures and grievance procedure |

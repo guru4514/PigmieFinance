@@ -17,6 +17,11 @@ import { Prisma, KycStatus } from '@prisma/client';
 import { StaffUser } from '../../common/types/request-user.type';
 import { randomUUID } from 'node:crypto';
 import { provisioningLockKey } from '../../common/utils/provisioning-lock.util';
+import { ContactImportWorkflow } from './contact-import.workflow';
+import {
+  CommitContactImportDto,
+  PreviewContactImportDto,
+} from './dto/contact-import.dto';
 
 @Injectable()
 export class CustomersService {
@@ -491,52 +496,31 @@ export class CustomersService {
     dto: ImportCustomersDto,
     user: StaffUser,
   ) {
-    return this.tenantPrisma.run(organizationId, async (tx) => {
-      const errors = [];
-      let successCount = 0;
+    // Legacy route is atomic too: SQL errors must abort, not be caught per row
+    // inside an already-aborted transaction and reported as partial success.
+    const result = await this.bulkCreate(organizationId, dto, user);
+    return { totalRows: dto.customers.length, ...result, errors: [] };
+  }
 
-      for (let i = 0; i < dto.customers.length; i++) {
-        const cDto = dto.customers[i];
-        try {
-          const assignment = await this.validateAssignment(
-            tx,
-            organizationId,
-            cDto,
-            user,
-          );
-          const { idProofNumber, ...dataToSave } = cDto;
-          let idProofNumberEncrypted = null;
-          if (idProofNumber) {
-            idProofNumberEncrypted = Uint8Array.from(
-              this.encryptionService.encrypt(idProofNumber),
-            );
-          }
-          await tx.customer.create({
-            data: {
-              ...dataToSave,
-              ...assignment,
-              organizationId,
-              idProofNumberEncrypted,
-              isActive: true,
-              portalAccessEnabled: false,
-            },
-          });
-          successCount++;
-        } catch (error: unknown) {
-          errors.push({
-            row: i + 1,
-            message:
-              error instanceof Error ? error.message : 'Customer import failed',
-          });
-        }
-      }
-
-      return {
-        totalRows: dto.customers.length,
-        successCount,
-        errors,
-      };
-    });
+  previewContactImport(
+    organizationId: string,
+    dto: PreviewContactImportDto,
+    user: StaffUser,
+  ) {
+    return new ContactImportWorkflow(
+      this.tenantPrisma,
+      this.validateAssignment.bind(this),
+    ).preview(organizationId, dto, user);
+  }
+  commitContactImport(
+    organizationId: string,
+    dto: CommitContactImportDto,
+    user: StaffUser,
+  ) {
+    return new ContactImportWorkflow(
+      this.tenantPrisma,
+      this.validateAssignment.bind(this),
+    ).commit(organizationId, dto, user);
   }
 
   async bulkCreate(

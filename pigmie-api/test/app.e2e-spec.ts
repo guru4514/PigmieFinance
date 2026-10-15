@@ -272,4 +272,48 @@ describe('Application HTTP end-to-end (isolated database and local signing provi
       status = (await request(server).get('/api/v1/health/live')).status;
     expect(status).toBe(429);
   });
+  it('keeps both contact import endpoints unavailable to agents and accountants', async () => {
+    const bearer = `Bearer ${await token()}`;
+    for (const role of ['agent', 'accountant']) {
+      staff.role = role;
+      for (const path of ['preview', 'commit'])
+        await request(server)
+          .post(`/api/v1/customers/import/${path}`)
+          .set('Authorization', bearer)
+          .send({})
+          .expect(403);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('requires current MFA and rejects financial import kinds before business writes', async () => {
+    await request(server)
+      .post('/api/v1/customers/import/preview')
+      .set('Authorization', `Bearer ${await token({ aal: 'aal1' })}`)
+      .send({})
+      .expect(403);
+    await request(server)
+      .post('/api/v1/customers/import/preview')
+      .set('Authorization', `Bearer ${await token()}`)
+      .send({
+        kind: 'opening_balances',
+        expectedOrganizationId: id,
+        expectedActorId: id,
+        rows: [{ row: 2, values: { fullName: 'Name', phone: '1234567890' } }],
+      })
+      .expect(400);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('denies an old import form bound to another organization even with a valid current session', async () => {
+    await request(server)
+      .post('/api/v1/customers/import/preview')
+      .set('Authorization', `Bearer ${await token()}`)
+      .send({
+        kind: 'contacts',
+        expectedOrganizationId: '00000000-0000-4000-8000-000000000002',
+        expectedActorId: id,
+        rows: [{ row: 2, values: { fullName: 'Name', phone: '1234567890' } }],
+      })
+      .expect(403);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
 });

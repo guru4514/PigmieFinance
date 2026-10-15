@@ -28,6 +28,11 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/types/request-user.type';
 import { AuditAction } from '../../common/decorators/audit-action.decorator';
+import { Throttle } from '@nestjs/throttler';
+import {
+  CommitContactImportDto,
+  PreviewContactImportDto,
+} from './dto/contact-import.dto';
 
 @Controller('customers')
 @UseGuards(SupabaseAuthGuard, RolesGuard, RecordAccessGuard)
@@ -59,6 +64,39 @@ export class CustomersController {
     if (user.type !== 'staff')
       throw new ForbiddenException('Only staff can access this endpoint');
     return this.customersService.create(user.organizationId, dto, user);
+  }
+
+  @Post('import/preview')
+  @Roles('org_admin', 'branch_manager')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async previewContactImport(
+    @Body() dto: PreviewContactImportDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (user.type !== 'staff')
+      throw new ForbiddenException('Only staff can import contacts');
+    return this.customersService.previewContactImport(
+      user.organizationId,
+      dto,
+      user,
+    );
+  }
+
+  @Post('import/commit')
+  @Roles('org_admin', 'branch_manager')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async commitContactImport(
+    @Body() dto: CommitContactImportDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (user.type !== 'staff')
+      throw new ForbiddenException('Only staff can import contacts');
+    // The workflow persists its exact receipt/audit inside the contact transaction.
+    return this.customersService.commitContactImport(
+      user.organizationId,
+      dto,
+      user,
+    );
   }
 
   @Post('import')
