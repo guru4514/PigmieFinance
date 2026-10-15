@@ -1,5 +1,11 @@
 # Release checkpoint — 2026-10-14
 
+## Completion audit and external blockers — 15 October 2026
+
+[Requirement-level audit](BACKLOG_17_COMPLETION_AUDIT_2026-10-15.md) confirms backlog 17 is not complete. Fresh monitor persisted only OFFSITE_BACKUP_UNVERIFIED, GitHub backup remains disabled with zero successes in all 25 runs, remote main/feature heads are unchanged and signed-in R2 still offers subscription activation. The user declined activation; no approval is pending. Current local engineering evidence is retained at c5249df, including 671 backend/55 suites, 57 standalone tests and the final expanded CLI disk-failure check; no new code tests are claimed for this documentation audit.
+
+Completion requires approved independent storage/data-transfer/retention, matching independent key custody, hosted recovery/rollout, external execution/alert destination, owner admission and resolution of the recorded history/release gates. These blockers persisted through three goal turns; no live process or remote job is being waited on. Local mocks, copies or adjacent keys cannot satisfy independence. Preserve work and stop automatic goal work pending the external decisions, without marking success or overriding the user's refusal. No paid/remote/public action, financial mutation or history rewrite occurred. Native remains deferred.
+
 ## Platform transfer continuation — 15 October 2026
 
 Added a guarded operator transfer path for existing encrypted database-plus-private-Storage bundles; see [verification](PLATFORM_BACKUP_UPLOAD_VERIFICATION.md). It authenticates/project-binds before sending, reads only bounded contained ciphertext, preserves flushed candidate/result journals, uses UUID conditional creation and performs no automatic retries/deletes. Timeouts/lost responses remain requires-review; acknowledgement never becomes independent recovery evidence. Existing database-only CI remains unchanged and remotely disabled.

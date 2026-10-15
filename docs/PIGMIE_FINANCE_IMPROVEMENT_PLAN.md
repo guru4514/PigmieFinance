@@ -24,7 +24,7 @@ This dated register is the current progress summary; older continuation paragrap
 | 14 | Core web/desktop evidence + successful user test; readiness entry point verified | Physical Android/iOS, eviction/device loss and field recovery acceptance |
 | 15 | Quick recording and English/Hindi receipt core verified | Broader translated help/errors and observed task timing/comprehension |
 | 16 | Existing import foundation; unified opening migration not complete | Safe previews/mapping/idempotency, approved opening data and accountant review |
-| 17 | In progress: durable job evidence, independent local outage monitor, fresh exact-total restores, guarded encrypted platform transfer and incident runbook verified locally | Actual off-site retention/retrieval/key custody, external alerts, hosted Auth/Storage recovery and owner admission; see BACKLOG_17_OPERATIONS_RECOVERY.md |
+| 17 | Blocked on external admission: durable job evidence, local outage monitor, fresh exact-total restores, guarded encrypted platform transfer and runbook verified locally | Approved independent storage/custody, external alerts, hosted Auth/Storage recovery, history/release gates and owner admission; see BACKLOG_17_COMPLETION_AUDIT_2026-10-15.md |
 | 18 | MFA/current-session/recovery/provisioning core verified | Wider lost-device acceptance and independent durable event monitoring |
 | 19 | External policy/approval required | Approved notices, retention, disclosures and grievance procedure |
 | 20 | Channel gates and controlled staging invitation acceptance verified; partial | Wider required-delivery accountability, approved consent/cost/monitoring |
