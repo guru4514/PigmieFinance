@@ -1,12 +1,22 @@
-import { OrgThrottlerGuard } from './org-throttler.guard';
+import { OrgThrottlerGuard, TrackerRequest } from './org-throttler.guard';
+import { Reflector } from '@nestjs/core';
+import { ThrottlerStorageService } from '@nestjs/throttler';
+
+class TestableOrgThrottlerGuard extends OrgThrottlerGuard {
+  tracker(request: TrackerRequest) {
+    return this.getTracker(request);
+  }
+}
 
 describe('OrgThrottlerGuard', () => {
-  let guard: OrgThrottlerGuard;
+  let guard: TestableOrgThrottlerGuard;
 
   beforeEach(() => {
-    // ThrottlerGuard constructor takes options, storageService, reflector, moduleRef
-    // For unit testing getTracker, we don't need real dependencies initialized
-    guard = new (OrgThrottlerGuard as any)();
+    guard = new TestableOrgThrottlerGuard(
+      [],
+      new ThrottlerStorageService(),
+      new Reflector(),
+    );
   });
 
   it('should return org:organizationId when req.user has organizationId', async () => {
@@ -16,7 +26,7 @@ describe('OrgThrottlerGuard', () => {
         organizationId: 'org-123',
       },
     };
-    const tracker = await (guard as any).getTracker(req);
+    const tracker = await guard.tracker(req);
     expect(tracker).toBe('org:org-123');
   });
 
@@ -25,7 +35,7 @@ describe('OrgThrottlerGuard', () => {
       ips: ['192.168.1.1', '10.0.0.1'],
       ip: '127.0.0.1',
     };
-    const tracker = await (guard as any).getTracker(req);
+    const tracker = await guard.tracker(req);
     expect(tracker).toBe('ip:192.168.1.1');
   });
 
@@ -34,7 +44,7 @@ describe('OrgThrottlerGuard', () => {
       ips: [],
       ip: '127.0.0.1',
     };
-    const tracker = await (guard as any).getTracker(req);
+    const tracker = await guard.tracker(req);
     expect(tracker).toBe('ip:127.0.0.1');
   });
 
@@ -45,7 +55,7 @@ describe('OrgThrottlerGuard', () => {
       },
       ip: '10.0.0.5',
     };
-    const tracker = await (guard as any).getTracker(req);
+    const tracker = await guard.tracker(req);
     expect(tracker).toBe('ip:10.0.0.5');
   });
 });

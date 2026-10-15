@@ -1,5 +1,11 @@
 # Release checkpoint — 2026-10-14
 
+## Full lint and end-to-end repair — 15 October 2026
+
+User-directed repair: [verification](LINT_E2E_REPAIR_2026-10-15.md). Full API lint now passes without disabling rules; it checks without mutating files, while lint:fix is explicit. Test files are typechecked/linted and excluded from production output. The ESM runner now executes the full AppModule with real shared HTTP configuration, signed local JWTs, MFA/session/role guards, validation and rate limits; only the persistent database is a controlled fixture. **13 end-to-end tests**, **671 backend tests / 55 suites**, typecheck/build/package and five focused script checks passed, with documented sandbox reruns. CI now includes lint and end-to-end steps; no remote pass or publication is claimed.
+
+Financial behavior, allocation arithmetic, migrations/schema/history (especially 0006), original identifiers and source evidence are preserved. Source/index credential and whitespace checks precede the reviewed local commit. Backlog 17 stays blocked, R2 stays declined, and no backup audits/provider actions were repeated. Continue next with backlog 16 contact-import review/validation/duplicate/retry safety; financial opening-balance imports remain gated on approved source data and reconciliation rules. Native remains deferred.
+
 ## Completion audit and external blockers — 15 October 2026
 
 [Requirement-level audit](BACKLOG_17_COMPLETION_AUDIT_2026-10-15.md) confirms backlog 17 is not complete. Fresh monitor persisted only OFFSITE_BACKUP_UNVERIFIED, GitHub backup remains disabled with zero successes in all 25 runs, remote main/feature heads are unchanged and signed-in R2 still offers subscription activation. The user declined activation; no approval is pending. Current local engineering evidence is retained at c5249df, including 671 backend/55 suites, 57 standalone tests and the final expanded CLI disk-failure check; no new code tests are claimed for this documentation audit.

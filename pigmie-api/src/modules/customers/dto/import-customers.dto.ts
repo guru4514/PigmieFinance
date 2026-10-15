@@ -8,4 +8,3 @@ export class ImportCustomersDto {
   @Type(() => CreateCustomerDto)
   customers: CreateCustomerDto[];
 }
-

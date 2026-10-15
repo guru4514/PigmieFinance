@@ -1,11 +1,22 @@
-import { IsString, IsEnum, IsNumber, IsPositive, IsInt, Min, IsOptional, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsEnum,
+  IsNumber,
+  IsPositive,
+  IsInt,
+  Min,
+  IsOptional,
+  IsBoolean,
+} from 'class-validator';
 import { InterestType, CollectionFrequency, LateFeeType } from '@prisma/client';
 
 export class UpdateLoanProductDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEnum(InterestType) interestType?: InterestType;
   @IsOptional() @IsNumber() @IsPositive() interestRateAnnual?: number;
-  @IsOptional() @IsEnum(CollectionFrequency) collectionFrequency?: CollectionFrequency;
+  @IsOptional()
+  @IsEnum(CollectionFrequency)
+  collectionFrequency?: CollectionFrequency;
   @IsOptional() @IsNumber() @IsPositive() minAmount?: number;
   @IsOptional() @IsNumber() @IsPositive() maxAmount?: number;
   @IsOptional() @IsInt() @Min(1) minTenure?: number;

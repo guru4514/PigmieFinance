@@ -1,4 +1,12 @@
-import { IsString, IsEnum, IsNumber, IsPositive, IsInt, Min, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsEnum,
+  IsNumber,
+  IsPositive,
+  IsInt,
+  Min,
+  IsOptional,
+} from 'class-validator';
 import { InterestType, CollectionFrequency, LateFeeType } from '@prisma/client';
 
 export class CreateLoanProductDto {

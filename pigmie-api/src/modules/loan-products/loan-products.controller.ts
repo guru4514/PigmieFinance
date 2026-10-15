@@ -1,4 +1,15 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, ForbiddenException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+  ForbiddenException,
+} from '@nestjs/common';
 import { LoanProductsService } from './loan-products.service';
 import { CreateLoanProductDto } from './dto/create-loan-product.dto';
 import { UpdateLoanProductDto } from './dto/update-loan-product.dto';
@@ -18,21 +29,34 @@ export class LoanProductsController {
   @Post()
   @Roles('org_admin')
   @AuditAction('loan_product.create')
-  async create(@Body() createLoanProductDto: CreateLoanProductDto, @CurrentUser() user: AuthenticatedUser) {
+  async create(
+    @Body() createLoanProductDto: CreateLoanProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
-    return this.loanProductsService.create(user.organizationId, createLoanProductDto, user.id);
+    return this.loanProductsService.create(
+      user.organizationId,
+      createLoanProductDto,
+      user.id,
+    );
   }
 
   @Get()
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
-  async findAll(@Query() query: QueryLoanProductDto, @CurrentUser() user: AuthenticatedUser) {
+  async findAll(
+    @Query() query: QueryLoanProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
     return this.loanProductsService.findAll(user.organizationId, query);
   }
 
   @Get(':id')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
-  async findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
     return this.loanProductsService.findOne(user.organizationId, id);
   }
@@ -40,18 +64,28 @@ export class LoanProductsController {
   @Patch(':id')
   @Roles('org_admin')
   @AuditAction('loan_product.update')
-  async update(@Param('id') id: string, @Body() updateLoanProductDto: UpdateLoanProductDto, @CurrentUser() user: AuthenticatedUser) {
+  async update(
+    @Param('id') id: string,
+    @Body() updateLoanProductDto: UpdateLoanProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
-    return this.loanProductsService.update(user.organizationId, id, updateLoanProductDto, user.id);
+    return this.loanProductsService.update(
+      user.organizationId,
+      id,
+      updateLoanProductDto,
+      user.id,
+    );
   }
 
   @Delete(':id')
   @Roles('org_admin')
   @AuditAction('loan_product.delete')
-  async remove(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (user.type !== 'staff') throw new ForbiddenException();
     return this.loanProductsService.remove(user.organizationId, id, user.id);
   }
 }
-
-

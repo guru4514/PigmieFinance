@@ -38,7 +38,7 @@ export class PdfService {
         const doc = new PDFDocument({ margin: 50 });
         const buffers: Buffer[] = [];
 
-        doc.on('data', (buffer) => buffers.push(buffer));
+        doc.on('data', (buffer: Buffer) => buffers.push(buffer));
         doc.on('end', () => resolve(Buffer.concat(buffers)));
         doc.on('error', reject);
 

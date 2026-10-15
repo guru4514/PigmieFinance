@@ -12,4 +12,3 @@ import { CustomerPdfService } from './customer-pdf.service';
   exports: [CustomersService, CustomerPdfService],
 })
 export class CustomersModule {}
-

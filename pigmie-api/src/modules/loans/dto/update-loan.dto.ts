@@ -1,4 +1,11 @@
-import { IsString, IsNumber, IsPositive, IsInt, Min, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsPositive,
+  IsInt,
+  Min,
+  IsOptional,
+} from 'class-validator';
 
 export class UpdateLoanDto {
   @IsOptional() @IsNumber() @IsPositive() principalAmount?: number;

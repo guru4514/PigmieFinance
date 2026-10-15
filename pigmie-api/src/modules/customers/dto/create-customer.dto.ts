@@ -1,4 +1,11 @@
-import { IsDateString, IsEnum, IsOptional, IsString, IsUUID, IsEmail } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsEmail,
+} from 'class-validator';
 import { IdProofType } from '@prisma/client';
 
 export class CreateCustomerDto {

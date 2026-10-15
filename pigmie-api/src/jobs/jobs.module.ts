@@ -5,4 +5,3 @@ import { ScheduledJobsService } from './scheduled-jobs.service';
   providers: [ScheduledJobsService],
 })
 export class JobsModule {}
-

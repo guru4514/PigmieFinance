@@ -10,4 +10,3 @@ import { LoansModule } from '../loans/loans.module';
   providers: [PortalService],
 })
 export class PortalModule {}
-

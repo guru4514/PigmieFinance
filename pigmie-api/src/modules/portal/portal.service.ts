@@ -1,4 +1,8 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 
 @Injectable()
@@ -8,12 +12,12 @@ export class PortalService {
   async getMe(organizationId: string, customerId: string) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const customer = await tx.customer.findUnique({
-        where: { id: customerId }
+        where: { id: customerId },
       });
       if (!customer) throw new NotFoundException('Customer not found');
 
       const activeLoans = await tx.loan.count({
-        where: { customerId, status: 'active' }
+        where: { customerId, status: 'active' },
       });
 
       return {
@@ -28,46 +32,61 @@ export class PortalService {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       return tx.loan.findMany({
         where: { customerId, organizationId },
-        include: { loanProduct: true }
+        include: { loanProduct: true },
       });
     });
   }
 
-  async getLoanDetails(organizationId: string, customerId: string, loanId: string) {
+  async getLoanDetails(
+    organizationId: string,
+    customerId: string,
+    loanId: string,
+  ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
         where: { id: loanId },
-        include: { loanProduct: true }
+        include: { loanProduct: true },
       });
       if (!loan) throw new NotFoundException('Loan not found');
-      if (loan.customerId !== customerId) throw new ForbiddenException('Access denied');
+      if (loan.customerId !== customerId)
+        throw new ForbiddenException('Access denied');
       return loan;
     });
   }
 
-  async getLoanSchedule(organizationId: string, customerId: string, loanId: string) {
+  async getLoanSchedule(
+    organizationId: string,
+    customerId: string,
+    loanId: string,
+  ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
-        where: { id: loanId }
+        where: { id: loanId },
       });
       if (!loan) throw new NotFoundException('Loan not found');
-      if (loan.customerId !== customerId) throw new ForbiddenException('Access denied');
-      
+      if (loan.customerId !== customerId)
+        throw new ForbiddenException('Access denied');
+
       return tx.loanSchedule.findMany({
         where: { loanId },
-        orderBy: { installmentNumber: 'asc' }
+        orderBy: { installmentNumber: 'asc' },
       });
     });
   }
 
-  async getLoanCollections(organizationId: string, customerId: string, loanId: string) {
+  async getLoanCollections(
+    organizationId: string,
+    customerId: string,
+    loanId: string,
+  ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
-        where: { id: loanId }
+        where: { id: loanId },
       });
       if (!loan) throw new NotFoundException('Loan not found');
-      if (loan.customerId !== customerId) throw new ForbiddenException('Access denied');
-      
+      if (loan.customerId !== customerId)
+        throw new ForbiddenException('Access denied');
+
       return tx.collection.findMany({
         where: { loanId, customerId },
         orderBy: { collectedAt: 'desc' },
@@ -84,4 +103,3 @@ export class PortalService {
     });
   }
 }
-

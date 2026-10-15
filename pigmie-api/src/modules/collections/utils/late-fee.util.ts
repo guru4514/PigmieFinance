@@ -6,6 +6,6 @@ export function calculateLateFee(
   if (lateFeeType === 'flat') {
     return lateFeeValue;
   }
-  
+
   return Math.round(dueAmount * (lateFeeValue / 100));
 }

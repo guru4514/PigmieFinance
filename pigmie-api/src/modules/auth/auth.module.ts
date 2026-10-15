@@ -8,4 +8,3 @@ import { EncryptionService } from '../../services/encryption.service';
   providers: [AuthService, EncryptionService],
 })
 export class AuthModule {}
-
