@@ -95,6 +95,26 @@ export async function exactHistory(client, applied) {
   }
   return history;
 }
+// Current-state verification accepts later committed migrations only when every
+// applied name/checksum and completion state matches the complete local chain.
+// Keep the original 0009 deployment preflight above pinned to its milestone.
+export async function exactCurrentHistory(client) {
+  const files = migrationEvidence();
+  assert.ok(files.length >= 9);
+  assert.equal(files[8].name, migration);
+  const history = (
+    await client.query(
+      'SELECT * FROM public._prisma_migrations ORDER BY migration_name',
+    )
+  ).rows;
+  assert.equal(history.length, files.length);
+  for (const [i, row] of history.entries()) {
+    assert.equal(row.migration_name, files[i].name);
+    assert.equal(row.checksum, files[i].checksum);
+    assert.ok(row.finished_at && !row.rolled_back_at);
+  }
+  return history;
+}
 async function evidence(client) {
   return digest({
     catalog: await baselineCatalog(client),

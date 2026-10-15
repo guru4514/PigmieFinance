@@ -75,7 +75,7 @@ try {
   assert.equal(rls.relrowsecurity, true);
   const existing = (
     await client.query(
-      "SELECT permissive,roles,qual,with_check FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname=$1",
+      "SELECT permissive,roles::text[] AS roles,qual,with_check FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname=$1",
       [policy],
     )
   ).rows;

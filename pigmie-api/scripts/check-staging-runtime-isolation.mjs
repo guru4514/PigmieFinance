@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   configuration,
   connection,
-  exactHistory,
+  exactCurrentHistory,
   verifyRole,
 } from './deploy-runtime-isolation.mjs';
 
@@ -18,7 +18,7 @@ try {
   assert.ok(config.RUNTIME_DATABASE_URL);
   operator = connection(config.DIRECT_URL, ref);
   await operator.connect();
-  await exactHistory(operator, true);
+  await exactCurrentHistory(operator);
   await verifyRole(operator, true);
   checkpoint = 'synthetic fixture creation';
   await operator.query('BEGIN');

@@ -11,6 +11,7 @@ const recoveryRoot = resolve(root, '../.recovery');
 mkdirSync(recoveryRoot, { recursive: true });
 const profile = resolve(recoveryRoot, `browser-recovery-${randomUUID()}`);
 mkdirSync(profile);
+const buildDir = resolve(profile, 'web-dist');
 const chrome = [process.env.PIGMIE_TEST_BROWSER, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((path) => path && existsSync(path));
 assert(chrome, 'A local Chrome or Edge installation is required');
 const origin = 'http://127.0.0.1:4183';
@@ -88,8 +89,8 @@ let originalWorker, phase = 'isolated browser startup';
 try {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITE_')));
   Object.assign(env, { APP_ENV: 'staging', VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_ANON_KEY: 'sb_publishable_dummy_browser_test', VITE_API_URL: '/api/v1' });
-  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build'], { cwd: root, env, stdio: 'pipe', windowsHide: true });
-  server = spawn(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', '4183', '--strictPort'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
+  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', buildDir], { cwd: root, env, stdio: 'pipe', windowsHide: true });
+  server = spawn(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'preview', '--outDir', buildDir, '--host', '127.0.0.1', '--port', '4183', '--strictPort'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
   await until(async () => { try { return (await fetch(origin)).ok; } catch { return false; } }, 'Preview did not start');
   await launch();
   await call('Page.navigate', { url: `${origin}/login` });
@@ -160,7 +161,7 @@ try {
   console.log('PASS: expired offline session blocks assigned access/capture without deleting queued payments');
   phase = 'service-worker upgrade';
   await offline(false);
-  const workerPath = resolve(root, 'dist/sw.js');
+  const workerPath = resolve(buildDir, 'sw.js');
   originalWorker = readFileSync(workerPath, 'utf8');
   writeFileSync(workerPath, `// synthetic upgrade ${randomUUID()}\n${originalWorker}`);
   await evaluate('(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration.update(); return true; })()');
@@ -203,7 +204,7 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  if (originalWorker) writeFileSync(resolve(root, 'dist/sw.js'), originalWorker);
+  if (originalWorker) writeFileSync(resolve(buildDir, 'sw.js'), originalWorker);
   await stopBrowser();
   if (server && server.exitCode === null) { const stopped = new Promise((done) => server.once('exit', done)); server.kill(); await stopped; }
   const checked = realpathSync(profile);
