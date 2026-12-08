@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
   NotFoundException,
@@ -390,5 +391,17 @@ describe('Document record authorization and paths', () => {
     expect(
       Reflect.getMetadata(AUDIT_ACTION_KEY, descriptor?.value as object),
     ).toBe('document.delete');
+  });
+  it('maps P2002 filePath unique constraint collision to ConflictException', async () => {
+    const { service, tx } = harness();
+    tx.document.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(
+      service.registerDocument('org', 'agent', { ...dto, filePath: path }),
+    ).rejects.toThrow(ConflictException);
   });
 });

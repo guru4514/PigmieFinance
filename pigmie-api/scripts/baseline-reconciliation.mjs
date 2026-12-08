@@ -180,6 +180,7 @@ export async function reconcileBaseline(client, expected) {
       '0008_browser_grant_hardening',
       '0009_runtime_access_isolation',
       '0010_operational_job_evidence',
+      '0011_approval_and_query_indexes',
     ],
   );
   for (const migration of migrations)

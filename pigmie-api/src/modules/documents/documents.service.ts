@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
@@ -294,19 +295,29 @@ export class DocumentsService {
           throw new BadRequestException(
             'Collection evidence must be a supported image up to 10 MB',
           );
-        const created = await tx.document.create({
-          data: {
-            organizationId,
-            relatedEntityType: type,
-            relatedEntityId: dto.relatedEntityId,
-            documentType: dto.documentType,
-            filePath: dto.filePath,
-            mimeType: object.mimeType,
-            fileSizeBytes: BigInt(object.size),
-            uploadedById: staffId,
-          },
-        });
-        return this.serializeDocument(created);
+        try {
+          const created = await tx.document.create({
+            data: {
+              organizationId,
+              relatedEntityType: type,
+              relatedEntityId: dto.relatedEntityId,
+              documentType: dto.documentType,
+              filePath: dto.filePath,
+              mimeType: object.mimeType,
+              fileSizeBytes: BigInt(object.size),
+              uploadedById: staffId,
+            },
+          });
+          return this.serializeDocument(created);
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          ) {
+            throw new ConflictException('Document path is already registered');
+          }
+          throw error;
+        }
       },
       { timeout: 30000 },
     );

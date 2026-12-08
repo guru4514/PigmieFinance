@@ -227,18 +227,30 @@ export class ApprovalsService {
           'A pending approval request already exists for this record and action',
         );
       }
-      return tx.approvalRequest.create({
-        data: {
-          organizationId,
-          submittedById: staffId,
-          actionType: dto.actionType,
-          payload: dto.payload,
-          reason: dto.reason,
-          entityType,
-          entityId: dto.entityId,
-          status: 'pending',
-        },
-      });
+      try {
+        return await tx.approvalRequest.create({
+          data: {
+            organizationId,
+            submittedById: staffId,
+            actionType: dto.actionType,
+            payload: dto.payload,
+            reason: dto.reason,
+            entityType,
+            entityId: dto.entityId,
+            status: 'pending',
+          },
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictException(
+            'A pending approval request already exists for this record and action',
+          );
+        }
+        throw error;
+      }
     });
   }
 

@@ -19,18 +19,18 @@ const rows = () =>
 const client = (records) => ({ query: async () => ({ rows: records }) });
 test('current-state verification includes all later migrations with exact checksums', async () => {
   const records = rows();
-  assert.equal(records.length, 10);
+  assert.equal(records.length, 11);
   assert.equal(
     (await exactCurrentHistory(client(records))).length,
     records.length,
   );
 });
-test('exactHistory verifies 8 pre-0009 migrations or full 10-migration chain', async () => {
+test('exactHistory verifies 8 pre-0009 migrations or full 11-migration chain', async () => {
   const records = rows();
   assert.equal((await exactHistory(client(records.slice(0, 8)), false)).length, 8);
   await assert.rejects(exactHistory(client(records.slice(0, 9)), false));
-  assert.equal((await exactHistory(client(records), true)).length, 10);
-  await assert.rejects(exactHistory(client(records.slice(0, 9)), true));
+  assert.equal((await exactHistory(client(records), true)).length, 11);
+  await assert.rejects(exactHistory(client(records.slice(0, 10)), true));
 });
 test('rejects changed checksums rather than merely accepting a newer migration count', async () => {
   const records = rows();
@@ -49,8 +49,8 @@ test('rejects unfinished or rolled-back migrations', async () => {
     await assert.rejects(exactCurrentHistory(client(records)));
   }
 });
-test('staging migration dry-run tracks all 10 migrations and 16 tables without breaking PL/pgSQL BEGIN', () => {
-  assert.equal(EXPECTED_STAGING_MIGRATIONS.length, 10);
+test('staging migration dry-run tracks all 11 migrations and 16 tables without breaking PL/pgSQL BEGIN', () => {
+  assert.equal(EXPECTED_STAGING_MIGRATIONS.length, 11);
   assert.equal(EXPECTED_APP_TABLE_COUNT, 16);
   assert.deepEqual(
     migrationEvidence().map((row) => row.name),
@@ -66,16 +66,16 @@ test('staging migration dry-run tracks all 10 migrations and 16 tables without b
     if (raw.includes('DO $$')) assert.ok(stripped.includes('BEGIN'));
   }
 });
-test('staging index classification accepts pre-0004 or full 10-migration history only', () => {
+test('staging index classification accepts pre-0004 or full 11-migration history only', () => {
   const names = migrationEvidence().map((row) => row.name);
   assert.equal(
     classifyIndexCheckHistory(names.slice(0, 3), names),
     'pre-index-rehearsal',
   );
   assert.equal(classifyIndexCheckHistory(names, names), 'current-verified');
-  assert.throws(() => classifyIndexCheckHistory(names.slice(0, 9), names));
+  assert.throws(() => classifyIndexCheckHistory(names.slice(0, 10), names));
 });
-test('reconcileBaseline adopts all 10 current migrations', async () => {
+test('reconcileBaseline adopts all 11 current migrations', async () => {
   const expected = {
     columns: [],
     constraints: [],
@@ -111,6 +111,6 @@ test('reconcileBaseline adopts all 10 current migrations', async () => {
     },
   };
   const result = await reconcileBaseline(mockClient, expected);
-  assert.equal(result.baselineAdopted, 10);
+  assert.equal(result.baselineAdopted, 11);
   assert.deepEqual(inserted, EXPECTED_STAGING_MIGRATIONS);
 });

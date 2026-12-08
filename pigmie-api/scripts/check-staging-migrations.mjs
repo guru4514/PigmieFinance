@@ -18,6 +18,7 @@ export const EXPECTED_STAGING_MIGRATIONS = [
   '0008_browser_grant_hardening',
   '0009_runtime_access_isolation',
   '0010_operational_job_evidence',
+  '0011_approval_and_query_indexes',
 ];
 
 export const EXPECTED_APP_TABLE_COUNT = 16;
@@ -138,6 +139,10 @@ async function run() {
       "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='customers' AND column_name='kyc_status'",
     );
     assert.equal(columns.rowCount, 1);
+    const approvalTimestamp = await client.query(
+      "SELECT udt_name FROM information_schema.columns WHERE table_schema='public' AND table_name='approval_requests' AND column_name='createdAt'",
+    );
+    assert.equal(approvalTimestamp.rows[0]?.udt_name, 'timestamptz');
     const roles = await client.query(
       "SELECT rolname,rolcanlogin,rolsuper,rolbypassrls FROM pg_roles WHERE rolname IN ('pigmie_runtime','pigmie_monitor') ORDER BY rolname",
     );

@@ -18,13 +18,30 @@ export const FINANCIAL_QUERY_INDEXES = [
   'loan_schedule_loan_id_status_due_date_idx',
 ];
 
+export const QUERY_AND_APPROVAL_INDEXES = [
+  'idx_customers_org_branch',
+  'idx_loans_product',
+  'idx_collections_org_status_reversed_at',
+  'idx_deposits_org_status_date',
+  'idx_deposits_agent_status_date',
+  'idx_documents_org_entity',
+  'documents_organization_id_file_path_key',
+  'idx_audit_org_created',
+  'idx_approval_requests_org_status_created',
+  'idx_approval_requests_org_entity',
+  'idx_approval_requests_submitted_by',
+  'idx_approval_requests_reviewed_by',
+  'approval_requests_pending_unique_idx',
+];
+
 export const CURRENT_STAGING_INDEXES = [
   ...FINANCIAL_QUERY_INDEXES,
   'idx_operation_job_name_started',
+  ...QUERY_AND_APPROVAL_INDEXES,
 ];
 
 export function classifyIndexCheckHistory(appliedNames, expectedNames) {
-  assert.equal(expectedNames.length, 10);
+  assert.equal(expectedNames.length, 11);
   if (
     appliedNames.length === PRE_INDEX_MIGRATIONS.length &&
     appliedNames.every((name, index) => name === PRE_INDEX_MIGRATIONS[index])
@@ -104,7 +121,7 @@ async function run() {
       assert.equal(indexes.rowCount, CURRENT_STAGING_INDEXES.length);
       await client.query('ROLLBACK');
       console.log(
-        'All 10 staging migrations applied and required financial/operational indexes verified.',
+        'All 11 staging migrations applied and required financial/operational/query indexes verified.',
       );
     }
   } catch {

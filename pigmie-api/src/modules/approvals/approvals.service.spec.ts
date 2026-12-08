@@ -402,4 +402,22 @@ describe('Approval scope and atomic financial execution', () => {
     )[0]?.[0];
     expect(loanArgs.where.customer?.branchId).toBe('branch-a');
   });
+
+  it('maps partial unique index P2002 collisions during create to ConflictException', async () => {
+    const fixture = harness();
+    fixture.tx.approvalRequest.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(
+      fixture.service.create('org', user.id, {
+        actionType: 'reverse_collection',
+        entityType: 'collection',
+        entityId: 'collection',
+        payload: {},
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
 });

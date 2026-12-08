@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -258,6 +259,7 @@ model Customer {
   @@unique([organizationId, customerCode])
   @@unique([organizationId, phone])
   @@index([organizationId], map: "idx_customers_org")
+  @@index([organizationId, branchId], map: "idx_customers_org_branch")
   @@index([assignedAgentId], map: "idx_customers_agent")
   @@index([authUserId], map: "idx_customers_auth_user")
   @@map("customers")
@@ -338,6 +340,7 @@ model Loan {
   @@unique([organizationId, loanCode])
   @@index([organizationId, status], map: "idx_loans_org_status")
   @@index([customerId], map: "idx_loans_customer")
+  @@index([loanProductId], map: "idx_loans_product")
   @@index([assignedAgentId], map: "idx_loans_agent")
   @@map("loans")
 }
@@ -427,6 +430,7 @@ model Collection {
   @@index([loanId], map: "idx_collections_loan")
   @@index([organizationId, collectionDate], map: "idx_collections_org_date")
   @@index([organizationId, collectionDate, status])
+  @@index([organizationId, status, reversedAt], map: "idx_collections_org_status_reversed_at")
   @@index([collectedById, collectionDate], map: "idx_collections_agent_date")
   @@map("collections")
 }
@@ -449,7 +453,9 @@ model CashDeposit {
   verifiedBy   Staff?       @relation("DepositVerifier", fields: [verifiedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([organizationId, depositDate], map: "idx_deposits_org_date")
+  @@index([organizationId, status, depositDate], map: "idx_deposits_org_status_date")
   @@index([agentId], map: "idx_deposits_agent")
+  @@index([agentId, status, depositDate], map: "idx_deposits_agent_status_date")
   @@map("cash_deposits")
 }
 
@@ -468,7 +474,9 @@ model Document {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   uploadedBy   Staff?       @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  @@unique([organizationId, filePath], map: "documents_organization_id_file_path_key")
   @@index([relatedEntityType, relatedEntityId], map: "idx_documents_entity")
+  @@index([organizationId, relatedEntityType, relatedEntityId], map: "idx_documents_org_entity")
   @@map("documents")
 }
 
@@ -512,6 +520,7 @@ model AuditLog {
   actorStaff   Staff?       @relation("AuditLogActor", fields: [actorStaffId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([organizationId, entityType, entityId], map: "idx_audit_org_entity")
+  @@index([organizationId, createdAt], map: "idx_audit_org_created")
   @@index([createdAt], map: "idx_audit_created")
   @@map("audit_logs")
 }
@@ -543,10 +552,15 @@ model ApprovalRequest {
   reviewedById   String?            @db.Uuid
   reviewedBy     Staff?             @relation("ReviewedApprovals", fields: [reviewedById], references: [id])
   reviewNote     String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  reviewedAt     DateTime?
+  createdAt      DateTime           @default(now()) @db.Timestamptz
+  updatedAt      DateTime           @updatedAt @db.Timestamptz
+  reviewedAt     DateTime?          @db.Timestamptz
 
+  @@unique([organizationId, actionType, entityType, entityId], map: "approval_requests_pending_unique_idx", where: { status: "pending" })
+  @@index([organizationId, status, createdAt], map: "idx_approval_requests_org_status_created")
+  @@index([organizationId, entityType, entityId], map: "idx_approval_requests_org_entity")
+  @@index([submittedById], map: "idx_approval_requests_submitted_by")
+  @@index([reviewedById], map: "idx_approval_requests_reviewed_by")
   @@map("approval_requests")
 }
 
