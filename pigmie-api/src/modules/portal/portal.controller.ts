@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   UseGuards,
   ForbiddenException,
   Res,
@@ -40,7 +41,7 @@ export class PortalController {
 
   @Get('loans/:id')
   async getLoanDetails(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'customer')
@@ -50,7 +51,7 @@ export class PortalController {
 
   @Get('loans/:id/schedule')
   async getLoanSchedule(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'customer')
@@ -60,7 +61,7 @@ export class PortalController {
 
   @Get('loans/:id/collections')
   async getLoanCollections(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'customer')
@@ -74,7 +75,7 @@ export class PortalController {
 
   @Get('loans/:id/statement')
   async getLoanStatement(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Res() res: Response,
   ) {

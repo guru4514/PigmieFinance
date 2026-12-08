@@ -2,7 +2,12 @@ import { CustomersService } from './customers.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { EncryptionService } from '../../services/encryption.service';
 import { Prisma } from '@prisma/client';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 
 const createUser = jest.fn();
 const inviteUserByEmail = jest.fn();
@@ -19,6 +24,8 @@ describe('Customer portal provisioning', () => {
     url: process.env.SUPABASE_URL,
     key: process.env.SUPABASE_SERVICE_ROLE_KEY,
     environment: process.env.APP_ENV,
+    nodeEnv: process.env.NODE_ENV,
+    corsOrigin: process.env.CORS_ORIGIN,
   };
   beforeAll(() => {
     process.env.SUPABASE_URL = 'https://example.test';
@@ -29,6 +36,8 @@ describe('Customer portal provisioning', () => {
       ['SUPABASE_URL', original.url],
       ['SUPABASE_SERVICE_ROLE_KEY', original.key],
       ['APP_ENV', original.environment],
+      ['NODE_ENV', original.nodeEnv],
+      ['CORS_ORIGIN', original.corsOrigin],
     ]) {
       if (value === undefined) delete process.env[key!];
       else process.env[key!] = value;
@@ -40,6 +49,8 @@ describe('Customer portal provisioning', () => {
       data: { user: { id: 'existing', email: 'synthetic@example.test' } },
     });
     process.env.APP_ENV = 'test';
+    process.env.NODE_ENV = 'test';
+    delete process.env.CORS_ORIGIN;
     createUser.mockReset().mockResolvedValue({
       data: { user: { id: 'new-provider' } },
       error: null,
@@ -49,6 +60,21 @@ describe('Customer portal provisioning', () => {
       error: null,
     });
     deleteUser.mockReset().mockResolvedValue({ error: null });
+    const customerState: {
+      id: string;
+      fullName: string;
+      email: string | null;
+      isActive: boolean;
+      authUserId: string | null;
+      portalAccessEnabled: boolean;
+    } = {
+      id: 'customer',
+      fullName: 'Synthetic',
+      email: 'synthetic@example.test',
+      isActive: true,
+      authUserId: null,
+      portalAccessEnabled: false,
+    };
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(1),
       staff: {
@@ -57,15 +83,17 @@ describe('Customer portal provisioning', () => {
           .mockResolvedValue({ role: 'org_admin', branchId: null }),
       },
       customer: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'customer',
-          fullName: 'Synthetic',
-          email: 'synthetic@example.test',
-          isActive: true,
-          authUserId: null,
-          portalAccessEnabled: false,
-        }),
-        update: jest.fn().mockResolvedValue({ id: 'customer' }),
+        findUnique: jest
+          .fn()
+          .mockImplementation(() => Promise.resolve({ ...customerState })),
+        update: jest
+          .fn()
+          .mockImplementation(
+            (args: { data: Partial<typeof customerState> }) => {
+              Object.assign(customerState, args.data);
+              return Promise.resolve({ ...customerState });
+            },
+          ),
       },
     };
     const tenant = {
@@ -80,16 +108,37 @@ describe('Customer portal provisioning', () => {
         {} as EncryptionService,
       ),
       tx,
+      customerState,
     };
   }
   const dto = { email: 'synthetic@example.test' };
-  it('fails invitation and compensates only its newly created identity', async () => {
-    const { service, tx } = harness();
+  it('invites post-commit with /update-password redirectTo and rolls back DB + auth on failure', async () => {
+    const { service, tx, customerState } = harness();
+    process.env.CORS_ORIGIN = 'https://app.example.test';
     inviteUserByEmail.mockResolvedValue({ error: {}, data: { user: null } });
     await expect(
       service.grantPortalAccess('org', 'customer', dto, 'admin'),
     ).rejects.toThrow('Portal invitation failed');
-    expect(tx.customer.update).not.toHaveBeenCalled();
+    expect(inviteUserByEmail).toHaveBeenCalledWith(dto.email, {
+      redirectTo: 'https://app.example.test/update-password',
+    });
+    expect(tx.customer.update).toHaveBeenCalledTimes(2);
+    const updateCalls = tx.customer.update.mock.calls as [
+      { data: Record<string, unknown> },
+    ][];
+    const firstUpdate = updateCalls[0]?.[0];
+    expect(firstUpdate.data).toMatchObject({
+      authUserId: 'new-provider',
+      portalAccessEnabled: true,
+    });
+    const secondUpdate = updateCalls[1]?.[0];
+    expect(secondUpdate.data).toEqual({
+      authUserId: null,
+      portalAccessEnabled: false,
+      email: 'synthetic@example.test',
+    });
+    expect(customerState.portalAccessEnabled).toBe(false);
+    expect(customerState.authUserId).toBeNull();
     expect(deleteUser).toHaveBeenCalledWith('new-provider');
   });
   it('compensates database failure and reports failed cleanup', async () => {
@@ -215,5 +264,31 @@ describe('Customer portal provisioning', () => {
     ).rejects.toThrow('operator recovery');
     expect(tx.customer.update).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it.each(['email_exists', 'user_already_exists'])(
+    'maps duplicate auth %s on grantPortalAccess to 409 ConflictException',
+    async (code) => {
+      const { service, tx } = harness();
+      createUser.mockResolvedValue({
+        error: { code },
+        data: { user: null },
+      });
+      await expect(
+        service.grantPortalAccess('org', 'customer', dto, 'admin'),
+      ).rejects.toThrow(ConflictException);
+      expect(tx.customer.update).not.toHaveBeenCalled();
+      expect(deleteUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects missing/localhost CORS_ORIGIN in production before calling createUser', async () => {
+    const { service } = harness();
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGIN = 'http://localhost:5173';
+    await expect(
+      service.grantPortalAccess('org', 'customer', dto, 'admin'),
+    ).rejects.toThrow(BadRequestException);
+    expect(createUser).not.toHaveBeenCalled();
   });
 });

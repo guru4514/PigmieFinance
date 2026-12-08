@@ -45,6 +45,60 @@ export type LoanProductFrequency = z.infer<typeof collectionFrequencySchema>;
 export const lateFeeTypeSchema = z.enum(['flat', 'percentage']);
 export type LoanProductLateFeeType = z.infer<typeof lateFeeTypeSchema>;
 
+export const createLoanProductSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Product name must be at least 2 characters').max(100, 'Product name cannot exceed 100 characters'),
+    interestType: interestTypeSchema,
+    interestRateAnnual: z
+      .number({ message: 'Enter a valid interest rate' })
+      .finite('Interest rate must be finite')
+      .positive('Interest rate must be greater than zero')
+      .max(1000, 'Interest rate cannot exceed 1000%')
+      .refine((v) => new Decimal(v).decimalPlaces() <= 3, 'Interest rate supports up to 3 decimal places'),
+    collectionFrequency: collectionFrequencySchema,
+    minAmount: z
+      .number({ message: 'Enter a valid minimum amount' })
+      .finite('Minimum amount must be finite')
+      .positive('Minimum amount must be greater than zero')
+      .refine((v) => new Decimal(v).decimalPlaces() <= 2, 'Minimum amount supports up to 2 decimal places'),
+    maxAmount: z
+      .number({ message: 'Enter a valid maximum amount' })
+      .finite('Maximum amount must be finite')
+      .positive('Maximum amount must be greater than zero')
+      .refine((v) => new Decimal(v).decimalPlaces() <= 2, 'Maximum amount supports up to 2 decimal places'),
+    minTenure: z
+      .number({ message: 'Enter a valid minimum tenure' })
+      .int('Minimum tenure must be a whole number')
+      .min(1, 'Minimum tenure must be at least 1'),
+    maxTenure: z
+      .number({ message: 'Enter a valid maximum tenure' })
+      .int('Maximum tenure must be a whole number')
+      .min(1, 'Maximum tenure must be at least 1'),
+    processingFee: z
+      .number({ message: 'Enter a valid processing fee' })
+      .finite('Processing fee must be finite')
+      .min(0, 'Processing fee cannot be negative')
+      .refine((v) => new Decimal(v).decimalPlaces() <= 2, 'Processing fee supports up to 2 decimal places')
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.minAmount > data.maxAmount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Maximum amount must be greater than or equal to minimum amount',
+        path: ['maxAmount'],
+      });
+    }
+    if (data.minTenure > data.maxTenure) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Maximum tenure must be greater than or equal to minimum tenure',
+        path: ['maxTenure'],
+      });
+    }
+  });
+export type CreateLoanProductFormValues = z.infer<typeof createLoanProductSchema>;
+
 export const loanProductSchema = z.object({
   id: z.string().min(1),
   organizationId: z.string().min(1).optional(),

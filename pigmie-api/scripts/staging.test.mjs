@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
+import { config as loadDotenv } from 'dotenv';
 import { validateStaging, stagingProcessEnvironment } from './staging.mjs';
 const ref = 'abcdefghijklmnopqrst';
 const operator = `postgresql://postgres.${ref}:dummy-password@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=verify-full&sslrootcert=dummy-ca`;
@@ -50,7 +53,7 @@ test('runtime validation rejects operator, foreign-project, insecure TLS and pla
     restricted,
   );
 });
-test('API environment excludes maintenance and ambient credentials and combined dotenv file', () => {
+test('API environment excludes maintenance and ambient credentials and neutralizes dotenv loading', () => {
   const valid = validateStaging({
     ...config(),
     RUNTIME_DATABASE_URL: restricted,
@@ -64,14 +67,20 @@ test('API environment excludes maintenance and ambient credentials and combined 
   });
   assert.equal(env.RUNTIME_DATABASE_URL, restricted);
   assert.equal(env.PATH, 'dummy-path');
-  for (const key of [
-    'DATABASE_URL',
-    'DIRECT_URL',
-    'DOTENV_CONFIG_PATH',
-    'UNRELATED_SECRET',
-  ])
+  for (const key of ['DATABASE_URL', 'DIRECT_URL', 'UNRELATED_SECRET'])
     assert.equal(key in env, false);
   assert.equal(env.APP_ENV, 'staging');
+  assert.equal(env.NODE_ENV, 'production');
+  assert.notEqual(env.DOTENV_CONFIG_PATH, 'dummy-maintenance-file');
+  assert.equal(basename(env.DOTENV_CONFIG_PATH), 'never-load-operator-environment');
+  assert.equal(existsSync(env.DOTENV_CONFIG_PATH), false);
+  const loaded = loadDotenv({
+    path: env.DOTENV_CONFIG_PATH,
+    processEnv: {},
+    quiet: true,
+  });
+  assert.deepEqual(loaded.parsed ?? {}, {});
+  assert.equal(loaded.error?.code, 'ENOENT');
 });
 test('browser environment receives public settings only; maintenance omits API secrets', () => {
   const valid = validateStaging({

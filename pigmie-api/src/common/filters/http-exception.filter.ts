@@ -18,6 +18,37 @@ const STATUS_TO_CODE: Record<number, string> = {
   503: 'SERVICE_UNAVAILABLE',
 };
 
+function hasPostgresCode(source: unknown, targetCode: string): boolean {
+  if (!source || typeof source !== 'object') return false;
+  const record = source as Record<string, unknown>;
+  if (record.code === targetCode || record.originalCode === targetCode) {
+    return true;
+  }
+  if (hasPostgresCode(record.cause, targetCode)) {
+    return true;
+  }
+  return hasPostgresCode(record.driverAdapterError, targetCode);
+}
+
+function isCheckConstraintViolation(exception: unknown): boolean {
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    if (exception.code === 'P2004' || exception.code === '23514') {
+      return true;
+    }
+    if (
+      (exception.code === 'P2039' || exception.code === 'P2010') &&
+      hasPostgresCode(exception.meta, '23514')
+    ) {
+      return true;
+    }
+    return false;
+  }
+  if (exception instanceof Error && !(exception instanceof HttpException)) {
+    return hasPostgresCode(exception, '23514');
+  }
+  return false;
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -58,6 +89,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         )
           message = candidate;
       }
+    } else if (isCheckConstraintViolation(exception)) {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Invalid record data or constraint violation.';
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === 'P2002') {
         status = 409;

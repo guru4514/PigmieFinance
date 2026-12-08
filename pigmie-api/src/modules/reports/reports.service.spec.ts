@@ -1,9 +1,16 @@
-import { ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  BadRequestException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ReportsService } from './reports.service';
-import { OverdueQueryDto } from './dto/query-reports.dto';
+import {
+  CollectionEfficiencyQueryDto,
+  OverdueQueryDto,
+} from './dto/query-reports.dto';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { StaffUser } from '../../common/types/request-user.type';
 import { businessDate } from '../loans/utils/date.util';
@@ -147,7 +154,7 @@ describe('Report identity and scope', () => {
     { dateFrom: '2026-02-30' },
     { dateFrom: '2026-10-05', dateTo: '2026-10-01' },
     { dateFrom: '2026-10-01T00:00:00Z' },
-    { groupBy: 'branch' as const },
+    { groupBy: 'branch' as unknown as 'agent' },
   ])(
     'rejects unavailable efficiency filters %j instead of ignoring them',
     async (query) => {
@@ -723,5 +730,27 @@ describe('Report identity and scope', () => {
         ],
       }),
     );
+  });
+
+  it('rejects unsupported groupBy values on CollectionEfficiencyQueryDto', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    const valid = (await pipe.transform(
+      { groupBy: 'agent' },
+      { type: 'query', metatype: CollectionEfficiencyQueryDto },
+    )) as CollectionEfficiencyQueryDto;
+    expect(valid.groupBy).toBe('agent');
+
+    await expect(
+      pipe.transform(
+        { groupBy: 'branch' },
+        { type: 'query', metatype: CollectionEfficiencyQueryDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 });

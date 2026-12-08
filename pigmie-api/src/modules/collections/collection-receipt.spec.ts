@@ -1,6 +1,13 @@
+jest.mock('../../common/utils/jwks-verifier.util', () => ({
+  verifySupabaseToken: jest.fn(),
+}));
 import { inflateSync } from 'node:zlib';
 import { Prisma } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
+import { ParseUUIDPipe } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { CollectionsController } from './collections.controller';
 import { CollectionsService } from './collections.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -74,4 +81,26 @@ describe('Exported receipt evidence', () => {
       );
     },
   );
+
+  it('allows accountant role and enforces ParseUUIDPipe on receipt route params', () => {
+    const receiptHandler = Object.getOwnPropertyDescriptor(
+      CollectionsController.prototype,
+      'getReceipt',
+    )?.value as object;
+    const roles = Reflect.getMetadata(ROLES_KEY, receiptHandler) as string[];
+    expect(roles).toEqual([
+      'agent',
+      'branch_manager',
+      'org_admin',
+      'accountant',
+    ]);
+
+    const args = Reflect.getMetadata(
+      ROUTE_ARGS_METADATA,
+      CollectionsController,
+      'getReceipt',
+    ) as Record<string, { pipes?: unknown[] }>;
+    const allPipes = Object.values(args).flatMap((entry) => entry.pipes ?? []);
+    expect(allPipes.some((pipe) => pipe instanceof ParseUUIDPipe)).toBe(true);
+  });
 });

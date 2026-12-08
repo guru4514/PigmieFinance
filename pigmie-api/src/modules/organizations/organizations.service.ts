@@ -157,13 +157,24 @@ export class OrganizationsService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       await this.authorize(tx, organizationId, actorId, includeInactive);
-      return tx.branch.findMany({
+      const branches = await tx.branch.findMany({
         where: {
           organizationId,
           ...(includeInactive ? {} : { isActive: true }),
         },
+        include: {
+          _count: {
+            select: {
+              staff: { where: { isActive: true } },
+            },
+          },
+        },
         orderBy: { createdAt: 'asc' },
       });
+      return branches.map((branch) => ({
+        ...branch,
+        staffCount: branch._count?.staff ?? 0,
+      }));
     });
   }
 

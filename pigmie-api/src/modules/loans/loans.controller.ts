@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Query,
   Body,
   UseGuards,
@@ -51,7 +52,7 @@ export class LoansController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async findOne(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.loansService.findOne(user.organizationId, id);
   }
@@ -84,7 +85,7 @@ export class LoansController {
   @AuditAction('loan.approve')
   async approve(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.loansService.approve(user.organizationId, id, user.id);
   }
@@ -95,7 +96,7 @@ export class LoansController {
   @AuditAction('loan.reject')
   async reject(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RejectLoanDto,
   ) {
     return this.loansService.reject(
@@ -112,7 +113,7 @@ export class LoansController {
   @AuditAction('loan.disburse')
   async disburse(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: DisburseLoanDto,
   ) {
     return this.loansService.disburse(
@@ -129,7 +130,7 @@ export class LoansController {
   @AuditAction('loan.close')
   async close(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: CloseLoanDto,
   ) {
     return this.loansService.close(user.organizationId, id, user.id, body);
@@ -139,7 +140,7 @@ export class LoansController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getPreClosureDetails(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.loansService.getPreClosureDetails(user.organizationId, id);
   }
@@ -150,7 +151,7 @@ export class LoansController {
   @AuditAction('loan.write_off')
   async writeOff(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: WriteOffLoanDto,
   ) {
     return this.loansService.writeOff(
@@ -167,7 +168,7 @@ export class LoansController {
   @AuditAction('loan.mark_default')
   async markDefault(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.loansService.markDefault(user.organizationId, id, user.id);
   }
@@ -176,7 +177,7 @@ export class LoansController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getSchedule(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.loansService.getSchedule(user.organizationId, id);
   }
@@ -187,7 +188,7 @@ export class LoansController {
   @AuditAction('loan.restructured')
   async restructure(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RestructureLoanDto,
   ) {
     return this.loansService.restructure(user.organizationId, id, user.id, dto);
@@ -197,7 +198,7 @@ export class LoansController {
   @Roles('org_admin', 'branch_manager', 'accountant', 'agent')
   async getStatement(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Res() res: Response,
   ) {
     const buffer = await this.pdfService.generateLoanStatement(

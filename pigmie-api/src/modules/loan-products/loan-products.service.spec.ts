@@ -2,10 +2,13 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { CreateLoanProductDto } from './dto/create-loan-product.dto';
+import { QueryLoanProductDto } from './dto/query-loan-product.dto';
+import { UpdateLoanProductDto } from './dto/update-loan-product.dto';
 import { LoanProductsService } from './loan-products.service';
 
 const dto: CreateLoanProductDto = {
@@ -189,5 +192,62 @@ describe('Loan product mutation authorization and bounds', () => {
       orderBy: { createdAt: 'desc' },
     });
     expect(res.meta).toEqual({ page: 2, limit: 10, total: 1, totalPages: 1 });
+  });
+
+  it('parses QueryLoanProductDto isActive without implicit true coercion and enforces positive product bounds', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    const parsedFalse = (await pipe.transform(
+      { isActive: 'false', search: '  Micro  ' },
+      { type: 'query', metatype: QueryLoanProductDto },
+    )) as QueryLoanProductDto;
+    expect(parsedFalse.isActive).toBe(false);
+    expect(parsedFalse.search).toBe('Micro');
+
+    const parsedTrue = (await pipe.transform(
+      { isActive: 'true' },
+      { type: 'query', metatype: QueryLoanProductDto },
+    )) as QueryLoanProductDto;
+    expect(parsedTrue.isActive).toBe(true);
+
+    await expect(
+      pipe.transform(
+        { isActive: 'invalid' },
+        { type: 'query', metatype: QueryLoanProductDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { ...dto, interestRateAnnual: 0 },
+        { type: 'body', metatype: CreateLoanProductDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { ...dto, minAmount: 0 },
+        { type: 'body', metatype: CreateLoanProductDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { ...dto, name: '   ' },
+        { type: 'body', metatype: CreateLoanProductDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { isActive: 'false' },
+        { type: 'body', metatype: UpdateLoanProductDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 });

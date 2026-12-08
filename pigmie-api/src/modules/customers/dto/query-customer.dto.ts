@@ -21,10 +21,11 @@ export class QueryCustomerDto {
   @IsOptional() @IsEnum(KycStatus) kycStatus?: KycStatus;
 
   @IsOptional()
-  @Transform(({ value }: { value: unknown }): unknown => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
+  @Transform(({ obj }: { obj: Record<string, unknown> }): unknown => {
+    const raw = obj.isActive;
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return raw;
   })
   @IsBoolean()
   isActive?: boolean;

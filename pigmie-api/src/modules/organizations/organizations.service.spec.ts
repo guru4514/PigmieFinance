@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { OrganizationsService } from './organizations.service';
@@ -11,7 +12,10 @@ import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { publicStaffSelect } from '../staff/staff.service';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { CreateBranchDto } from './dto/create-branch.dto';
+import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
+import { UpdateOrganizationDto } from './dto/update-organization.dto';
 
 function harness() {
   const tx = {
@@ -220,5 +224,87 @@ describe('Organization identity and actor authorization', () => {
     await expect(
       service.deleteBranch('org', 'foreign', 'admin'),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('validates currency length, operatorType, and trimmed non-empty strings on org and branch DTOs', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    const validOrg = (await pipe.transform(
+      {
+        organizationName: '  Acme Finance  ',
+        operatorType: 'individual',
+        currency: ' INR ',
+        adminFullName: '  Admin User ',
+        adminEmail: ' admin@example.test ',
+      },
+      { type: 'body', metatype: CreateOrganizationDto },
+    )) as CreateOrganizationDto;
+    expect(validOrg.organizationName).toBe('Acme Finance');
+    expect(validOrg.currency).toBe('INR');
+
+    await expect(
+      pipe.transform(
+        {
+          organizationName: 'Acme',
+          operatorType: 'coop',
+          adminFullName: 'Admin',
+          adminEmail: 'admin@example.test',
+        },
+        { type: 'body', metatype: CreateOrganizationDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { currency: 'IN' },
+        { type: 'body', metatype: UpdateOrganizationDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { name: '   ' },
+        { type: 'body', metatype: CreateBranchDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('includes active staff _count and mapped staffCount in getBranches', async () => {
+    const { service, tx } = harness();
+    tx.branch.findMany.mockResolvedValue([
+      {
+        id: 'branch-1',
+        organizationId: 'org',
+        name: 'Main Branch',
+        address: '123 Road',
+        isActive: true,
+        _count: { staff: 4 },
+      },
+    ]);
+
+    const result = await service.getBranches('org', 'admin', false);
+    expect(tx.branch.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org', isActive: true },
+      include: {
+        _count: {
+          select: {
+            staff: { where: { isActive: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'branch-1',
+        staffCount: 4,
+        _count: { staff: 4 },
+      }),
+    ]);
   });
 });

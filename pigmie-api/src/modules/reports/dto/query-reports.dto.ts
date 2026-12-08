@@ -29,8 +29,7 @@ export class OverdueQueryDto extends ReportQueryDto {
 export class CollectionEfficiencyQueryDto {
   @IsOptional() @IsDateString() dateFrom?: string;
   @IsOptional() @IsDateString() dateTo?: string;
-  @IsOptional() @IsIn(['agent', 'branch', 'day']) groupBy?:
-    'agent' | 'branch' | 'day' = 'agent';
+  @IsOptional() @IsIn(['agent']) groupBy?: 'agent' | undefined = 'agent';
 }
 
 export class ExportQueryDto {

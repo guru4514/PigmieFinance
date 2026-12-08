@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, realpathSyn
 import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { chromiumLaunchArgs, findChromiumExecutable } from './find-chromium.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const recoveryRoot = resolve(root, '../.recovery');
@@ -12,8 +13,8 @@ mkdirSync(recoveryRoot, { recursive: true });
 const profile = resolve(recoveryRoot, `browser-recovery-${randomUUID()}`);
 mkdirSync(profile);
 const buildDir = resolve(profile, 'web-dist');
-const chrome = [process.env.PIGMIE_TEST_BROWSER, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((path) => path && existsSync(path));
-assert(chrome, 'A local Chrome or Edge installation is required');
+const chrome = findChromiumExecutable();
+assert(chrome, 'A local Chrome, Edge, or Chromium installation is required');
 const origin = 'http://127.0.0.1:4183';
 const accountA = '00000000-0000-4000-8000-000000000001';
 const accountB = '00000000-0000-4000-8000-000000000002';
@@ -48,7 +49,7 @@ async function evaluate(expression) {
 async function launch() {
   const activePort = resolve(profile, 'DevToolsActivePort');
   if (existsSync(activePort)) rmSync(activePort);
-  browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  browser = spawn(chrome, chromiumLaunchArgs(profile), { windowsHide: true, stdio: 'ignore' });
   await until(() => existsSync(activePort), 'Browser did not start');
   const port = readFileSync(activePort, 'utf8').split('\n')[0];
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();

@@ -14,6 +14,10 @@ export const EMICalculatorPage: React.FC = () => {
   const [collectionFrequency, setCollectionFrequency] = useState<CollectionFrequency>('monthly');
   const [interestType, setInterestType] = useState<InterestType>('flat');
 
+  const [pcPrincipal, setPcPrincipal] = useState<string>('10000');
+  const [pcAccrued, setPcAccrued] = useState<string>('200');
+  const [pcPenaltyRate, setPcPenaltyRate] = useState<string>('2');
+
   const result = useMemo(() => {
     return calculateEMI({
       principal: Number(principal) || 0,
@@ -21,23 +25,34 @@ export const EMICalculatorPage: React.FC = () => {
       tenure: Number(tenure) || 0,
       tenurePeriod,
       collectionFrequency,
-      interestType
+      interestType,
     });
   }, [principal, interestRate, tenure, tenurePeriod, collectionFrequency, interestType]);
 
+  const { pcPenalty, pcTotal } = useMemo(() => {
+    const principalVal = Math.max(0, Number(pcPrincipal) || 0);
+    const accruedVal = Math.max(0, Number(pcAccrued) || 0);
+    const penaltyRateVal = Math.max(0, Number(pcPenaltyRate) || 0);
+    const penalty = (principalVal * penaltyRateVal) / 100;
+    const total = principalVal + accruedVal + penalty;
+    return { pcPenalty: penalty, pcTotal: total };
+  }, [pcPrincipal, pcAccrued, pcPenaltyRate]);
+
   const formatCurrency = (val: number) => {
-    return ((val) || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+    return (val || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
   };
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto p-6">
       <div className="flex items-center gap-4">
         <div className="bg-indigo-500/20 p-3 rounded-xl border border-indigo-500/30">
-          <Calculator className="h-6 w-6 text-indigo-400" />
+          <Calculator className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight"> {t('emi.title')} </h1>
-          <p className="text-sm text-muted-foreground mt-1">Estimate repayments using the loan schedule calculation. Mixed duration units round up to full installments; month conversions use 30 days. The approved loan schedule determines actual dates and amounts.</p>
+          <h1 className="text-3xl font-bold text-foreground tracking-tight">{t('emi.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Estimate repayments using the loan schedule calculation. Mixed duration units round up to full installments; month conversions use 30 days. The approved loan schedule determines actual dates and amounts.
+          </p>
         </div>
       </div>
 
@@ -49,8 +64,11 @@ export const EMICalculatorPage: React.FC = () => {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Loan Amount (₹)</label>
+                <label htmlFor="emi-principal" className="text-sm font-medium text-foreground/80">
+                  Loan Amount (₹)
+                </label>
                 <Input
+                  id="emi-principal"
                   type="number"
                   value={principal}
                   onChange={(e) => setPrincipal(Number(e.target.value))}
@@ -60,9 +78,13 @@ export const EMICalculatorPage: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Annual Interest Rate (%)</label>
+                <label htmlFor="emi-rate" className="text-sm font-medium text-foreground/80">
+                  Annual Interest Rate (%)
+                </label>
                 <Input
+                  id="emi-rate"
                   type="number"
+                  step="0.01"
                   value={interestRate}
                   onChange={(e) => setInterestRate(Number(e.target.value))}
                   className="bg-muted border-border text-foreground"
@@ -71,9 +93,12 @@ export const EMICalculatorPage: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">{t('loans.tenure')}</label>
+                <label htmlFor="emi-tenure" className="text-sm font-medium text-foreground/80">
+                  {t('loans.tenure')}
+                </label>
                 <div className="flex gap-2">
                   <Input
+                    id="emi-tenure"
                     type="number"
                     value={tenure}
                     onChange={(e) => setTenure(Number(e.target.value))}
@@ -81,6 +106,7 @@ export const EMICalculatorPage: React.FC = () => {
                     min={1}
                   />
                   <select
+                    aria-label="Tenure unit"
                     value={tenurePeriod}
                     onChange={(e) => setTenurePeriod(e.target.value as TenurePeriod)}
                     className="flex h-10 w-28 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -93,8 +119,11 @@ export const EMICalculatorPage: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Collection Frequency</label>
+                <label htmlFor="emi-frequency" className="text-sm font-medium text-foreground/80">
+                  Collection Frequency
+                </label>
                 <select
+                  id="emi-frequency"
                   value={collectionFrequency}
                   onChange={(e) => setCollectionFrequency(e.target.value as CollectionFrequency)}
                   className="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -107,8 +136,11 @@ export const EMICalculatorPage: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Interest Type</label>
+                <label htmlFor="emi-interest-type" className="text-sm font-medium text-foreground/80">
+                  Interest Type
+                </label>
                 <select
+                  id="emi-interest-type"
                   value={interestType}
                   onChange={(e) => setInterestType(e.target.value as InterestType)}
                   className="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -125,20 +157,24 @@ export const EMICalculatorPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Card className="bg-card border-border backdrop-blur-sm">
               <CardContent className="p-6">
-                <div className="text-sm font-medium text-muted-foreground"> {t('emi.totalPayable')} </div>
+                <div className="text-sm font-medium text-muted-foreground">{t('emi.totalPayable')}</div>
                 <div className="text-2xl font-bold text-foreground mt-2">{formatCurrency(result.totalPayable)}</div>
               </CardContent>
             </Card>
             <Card className="bg-card border-border backdrop-blur-sm">
               <CardContent className="p-6">
-                <div className="text-sm font-medium text-muted-foreground"> {t('emi.totalInterest')} </div>
-                <div className="text-2xl font-bold text-indigo-400 mt-2">{formatCurrency(result.totalInterest)}</div>
+                <div className="text-sm font-medium text-muted-foreground">{t('emi.totalInterest')}</div>
+                <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-2">
+                  {formatCurrency(result.totalInterest)}
+                </div>
               </CardContent>
             </Card>
             <Card className="bg-card border-border backdrop-blur-sm">
               <CardContent className="p-6">
                 <div className="text-sm font-medium text-muted-foreground">EMI / Installment</div>
-                <div className="text-2xl font-bold text-emerald-400 mt-2">{formatCurrency(result.emi)}</div>
+                <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-2">
+                  {formatCurrency(result.emi)}
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -192,76 +228,54 @@ export const EMICalculatorPage: React.FC = () => {
           <Card className="bg-card border-border backdrop-blur-sm">
             <CardHeader>
               <CardTitle className="text-xl text-foreground">Pre-Closure Parameters</CardTitle>
-              <CardDescription className="text-muted-foreground">Manual pre-closure calculation for hypothetical scenarios.</CardDescription>
+              <CardDescription className="text-muted-foreground">
+                Manual pre-closure calculation for hypothetical scenarios.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Outstanding Principal (₹)</label>
+                <label htmlFor="pc-principal" className="text-sm font-medium text-foreground/80">
+                  Outstanding Principal (₹)
+                </label>
                 <Input
                   type="number"
                   id="pc-principal"
-                  defaultValue="10000"
+                  value={pcPrincipal}
+                  onChange={(e) => setPcPrincipal(e.target.value)}
                   className="bg-muted border-border text-foreground"
                   min={0}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    const accrued = Number((document.getElementById('pc-accrued') as HTMLInputElement)?.value) || 0;
-                    const penaltyRate = Number((document.getElementById('pc-penalty-rate') as HTMLInputElement)?.value) || 0;
-                    const penalty = (val * penaltyRate) / 100;
-                    const total = val + accrued + penalty;
-                    
-                    const elPenalty = document.getElementById('pc-penalty-out');
-                    const elTotal = document.getElementById('pc-total-out');
-                    if (elPenalty) elPenalty.textContent = formatCurrency(penalty);
-                    if (elTotal) elTotal.textContent = formatCurrency(total);
-                  }}
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Accrued Interest (₹)</label>
+                <label htmlFor="pc-accrued" className="text-sm font-medium text-foreground/80">
+                  Accrued Interest (₹)
+                </label>
                 <Input
                   type="number"
                   id="pc-accrued"
-                  defaultValue="200"
+                  value={pcAccrued}
+                  onChange={(e) => setPcAccrued(e.target.value)}
                   className="bg-muted border-border text-foreground"
                   min={0}
-                  onChange={(e) => {
-                    const accrued = Number(e.target.value) || 0;
-                    const principal = Number((document.getElementById('pc-principal') as HTMLInputElement)?.value) || 0;
-                    const penaltyRate = Number((document.getElementById('pc-penalty-rate') as HTMLInputElement)?.value) || 0;
-                    const penalty = (principal * penaltyRate) / 100;
-                    const total = principal + accrued + penalty;
-                    
-                    const elTotal = document.getElementById('pc-total-out');
-                    if (elTotal) elTotal.textContent = formatCurrency(total);
-                  }}
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Penalty Rate (%)</label>
+                <label htmlFor="pc-penalty-rate" className="text-sm font-medium text-foreground/80">
+                  Penalty Rate (%)
+                </label>
                 <Input
                   type="number"
                   id="pc-penalty-rate"
-                  defaultValue="2"
+                  step="0.01"
+                  value={pcPenaltyRate}
+                  onChange={(e) => setPcPenaltyRate(e.target.value)}
                   className="bg-muted border-border text-foreground"
                   min={0}
-                  onChange={(e) => {
-                    const penaltyRate = Number(e.target.value) || 0;
-                    const principal = Number((document.getElementById('pc-principal') as HTMLInputElement)?.value) || 0;
-                    const accrued = Number((document.getElementById('pc-accrued') as HTMLInputElement)?.value) || 0;
-                    const penalty = (principal * penaltyRate) / 100;
-                    const total = principal + accrued + penalty;
-                    
-                    const elPenalty = document.getElementById('pc-penalty-out');
-                    const elTotal = document.getElementById('pc-total-out');
-                    if (elPenalty) elPenalty.textContent = formatCurrency(penalty);
-                    if (elTotal) elTotal.textContent = formatCurrency(total);
-                  }}
                 />
               </div>
             </CardContent>
           </Card>
-          
+
           <Card className="bg-card border-border backdrop-blur-sm">
             <CardHeader>
               <CardTitle className="text-xl text-foreground">Pre-Closure Amount</CardTitle>
@@ -269,12 +283,14 @@ export const EMICalculatorPage: React.FC = () => {
             <CardContent className="space-y-6">
               <div className="flex justify-between items-center py-2 border-b border-border/50">
                 <span className="text-muted-foreground">Pre-closure Penalty</span>
-                <span className="font-medium text-yellow-400" id="pc-penalty-out">{formatCurrency(10000 * 2 / 100)}</span>
+                <span className="font-medium text-amber-700 dark:text-yellow-400" id="pc-penalty-out">
+                  {formatCurrency(pcPenalty)}
+                </span>
               </div>
               <div className="flex justify-between items-center py-4 bg-muted/30 rounded-lg px-4 border border-border/50">
                 <span className="font-medium text-lg text-foreground">Total Payoff Amount</span>
                 <span className="font-bold text-2xl text-primary" id="pc-total-out">
-                  {formatCurrency(10000 + 200 + (10000 * 2 / 100))}
+                  {formatCurrency(pcTotal)}
                 </span>
               </div>
             </CardContent>

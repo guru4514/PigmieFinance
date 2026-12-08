@@ -27,6 +27,7 @@ import {
 import { ArrowLeft, Save } from "lucide-react";
 import { LoadingSpinner } from "@/shared/components/ui/loading-spinner";
 import { apiClient } from "@/shared/lib/api-client";
+import { extractApiErrorMessage } from "@/shared/lib/utils";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { useCustomers } from "../../customers/hooks/use-customers";
 import { useLoanProducts } from "../../loan-products/hooks/use-loan-products";
@@ -57,10 +58,21 @@ export function NewLoanPage() {
   ]);
   const createLoan = useCreateLoan(session?.user.id);
   const queryClient = useQueryClient();
-  const { data: customersRes, isError: customersError } = useCustomers({
+  const {
+    data: customersRes,
+    isError: customersError,
+    error: customersLoadError,
+  } = useCustomers({
     limit: 100,
   });
-  const { data: productsRes, isError: productsError } = useLoanProducts();
+  const {
+    data: productsRes,
+    isError: productsError,
+    error: productsLoadError,
+  } = useLoanProducts({
+    isActive: true,
+    limit: 100,
+  });
   const customers: { id: string; fullName: string; phone: string }[] =
     customersRes?.data ?? [];
   const products: { id: string; name: string; isActive: boolean }[] =
@@ -121,11 +133,17 @@ export function NewLoanPage() {
       const result = parseLoanPreview(response.data, input);
       if (request === requestNumber.current)
         setReview({ preview: result, owner });
-    } catch {
-      if (request === requestNumber.current)
+    } catch (error) {
+      if (request === requestNumber.current) {
+        const detail = axios.isAxiosError(error)
+          ? extractApiErrorMessage(error, "")
+          : "";
         setMessage(
-          "Could not load a preview. Check the selected customer, active product and terms, then retry.",
+          detail
+            ? `Could not load a preview: ${detail}`
+            : "Could not load a preview. Check the selected customer, active product and terms, then retry.",
         );
+      }
     } finally {
       if (request === requestNumber.current) setPreviewPending(false);
     }
@@ -150,14 +168,18 @@ export function NewLoanPage() {
         axios.isAxiosError(error) &&
         error.response &&
         error.response.status < 500
-      )
+      ) {
+        const detail = extractApiErrorMessage(error, "");
         setMessage(
-          "Submission was rejected. Terms may have changed; refresh and review the preview before submitting again.",
+          detail
+            ? `Submission was rejected: ${detail}`
+            : "Submission was rejected. Terms may have changed; refresh and review the preview before submitting again.",
         );
-      else
+      } else {
         setMessage(
           "Creation could not be confirmed. Check the loan list before submitting again.",
         );
+      }
     }
   };
 
@@ -188,8 +210,13 @@ export function NewLoanPage() {
           <CardContent className="space-y-6">
             {(customersError || productsError) && (
               <p role="alert" className="text-sm text-destructive">
-                Customer or product options could not be loaded. Reconnect and
-                retry before applying.
+                Customer or product options could not be loaded
+                {extractApiErrorMessage(
+                  customersError ? customersLoadError : productsLoadError,
+                  "",
+                )
+                  ? `: ${extractApiErrorMessage(customersError ? customersLoadError : productsLoadError, "")}`
+                  : ". Reconnect and retry before applying."}
               </p>
             )}
             <div className="space-y-2">

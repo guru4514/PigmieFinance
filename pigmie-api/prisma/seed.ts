@@ -1,14 +1,11 @@
-import { PrismaClient, UserRole, InterestType, CollectionFrequency, LoanStatus, ScheduleStatus, CollectionMethod } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
+import { LoanStatus, ScheduleStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import * as dotenv from 'dotenv';
+import { createNonProductionPrisma } from '../scripts/non-production-prisma';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+const prisma = createNonProductionPrisma();
 
 async function main() {
   console.log('🌱 Seeding demo data...\n');

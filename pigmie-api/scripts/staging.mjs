@@ -5,6 +5,9 @@ import { parse } from 'dotenv';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const configPath = fileURLToPath(new URL('../.env.staging', import.meta.url));
+const disabledDotenvPath = fileURLToPath(
+  new URL('../never-load-operator-environment', import.meta.url),
+);
 const allowed = [
   'APP_ENV',
   'STAGING_PROJECT_REF',
@@ -226,6 +229,7 @@ export function stagingProcessEnvironment(
         ].map((key) => [key, validated[key]]),
       ),
       NODE_ENV: 'production',
+      DOTENV_CONFIG_PATH: disabledDotenvPath,
     };
   }
   if (!['status', 'diff', 'deploy'].includes(command))

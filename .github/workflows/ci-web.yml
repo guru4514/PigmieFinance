@@ -51,13 +51,21 @@ jobs:
         run: npx prisma generate
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.node.json --noEmit
 
       - name: Collection regression tests
         run: npm test
+
+      - name: Browser script unit tests
+        run: node --test scripts/*.test.mjs
 
       - name: Build
         run: npm run build
 
       - name: Lint
         run: npm run lint
+
+      # Headless desktop Chromium checks (`npm run test:browser-recovery` and
+      # `scripts/check-*-browser.mjs`) are omitted from required CI to avoid
+      # runner-specific sandbox/browser flakiness; run on a host with Chrome,
+      # Edge, or Chromium available (or set `PIGMIE_TEST_BROWSER`).

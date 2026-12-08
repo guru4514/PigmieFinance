@@ -314,7 +314,10 @@ export class LoansService {
         },
       });
       if (!loan) throw new NotFoundException('Loan not found');
-      return loan;
+      const { idProofNumberEncrypted: _encrypted, ...safeCustomer } =
+        loan.customer;
+      void _encrypted;
+      return { ...loan, customer: safeCustomer };
     });
   }
 
@@ -914,6 +917,7 @@ export class LoansService {
         where: { id },
         data: {
           tenure: newTenureTotal,
+          installmentAmount: new Prisma.Decimal(newRows[0].dueAmount),
           totalPayable: newTotalPayable,
           outstandingBalance: newOutstandingBalance,
           expectedEndDate: newExpectedEndDate,

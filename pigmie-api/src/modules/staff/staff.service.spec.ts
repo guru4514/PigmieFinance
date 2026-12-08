@@ -3,9 +3,13 @@ import {
   ForbiddenException,
   NotFoundException,
   ConflictException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { StaffService, publicStaffSelect } from './staff.service';
+import { CreateStaffDto } from './dto/create-staff.dto';
+import { QueryStaffDto } from './dto/query-staff.dto';
+import { UpdateStaffDto } from './dto/update-staff.dto';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 
 const createUser = jest.fn();
@@ -395,5 +399,66 @@ describe('Staff disclosure and branch scope', () => {
       ConflictException,
     );
     expect(deleteUser).toHaveBeenCalledWith('new-auth-user');
+  });
+
+  it('preserves QueryStaffDto isActive=false under implicit conversion and rejects blank names', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    const parsed = (await pipe.transform(
+      { isActive: 'false' },
+      { type: 'query', metatype: QueryStaffDto },
+    )) as QueryStaffDto;
+    expect(parsed.isActive).toBe(false);
+
+    await expect(
+      pipe.transform(
+        { fullName: '   ', email: 'agent@example.test', role: 'agent' },
+        { type: 'body', metatype: CreateStaffDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { isActive: 'false' },
+        { type: 'body', metatype: UpdateStaffDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('prevents the sole active org_admin from deactivating or demoting themselves and allows when another active admin exists', async () => {
+    const { service, tx } = harness();
+    tx.staff.findUnique.mockResolvedValue({
+      id: 'admin',
+      branchId: null,
+      role: 'org_admin',
+      isActive: true,
+    });
+    tx.staff.count.mockResolvedValue(0);
+
+    await expect(
+      service.update('org', 'admin', { isActive: false }, 'admin'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.update('org', 'admin', { role: 'agent' }, 'admin'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(service.remove('org', 'admin', 'admin')).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(tx.staff.update).not.toHaveBeenCalled();
+
+    tx.staff.count.mockResolvedValue(1);
+    await expect(
+      service.remove('org', 'admin', 'admin'),
+    ).resolves.toBeDefined();
+    expect(tx.staff.update).toHaveBeenCalledWith({
+      select: publicStaffSelect,
+      where: { id: 'admin', organizationId: 'org' },
+      data: { isActive: false },
+    });
   });
 });

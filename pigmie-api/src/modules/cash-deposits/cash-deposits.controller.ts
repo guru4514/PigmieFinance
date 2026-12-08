@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Query,
   Body,
   UseGuards,
@@ -67,7 +68,7 @@ export class CashDepositsController {
   @AuditAction('cash_deposit.verify')
   async verify(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: VerifyCashDepositDto,
   ) {
     return this.cashDepositsService.verify(

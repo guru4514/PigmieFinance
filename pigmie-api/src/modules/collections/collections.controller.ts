@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Query,
   Body,
   UseGuards,
@@ -115,7 +116,7 @@ export class CollectionsController {
   @AuditAction('collection.reverse')
   async reverse(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: ReverseCollectionDto,
   ) {
     return this.collectionsService.reverseCollection(
@@ -127,11 +128,11 @@ export class CollectionsController {
   }
 
   @Get(':id/receipt')
-  @Roles('agent', 'branch_manager', 'org_admin')
+  @Roles('agent', 'branch_manager', 'org_admin', 'accountant')
   @AuditAction('collection.receipt')
   async getReceipt(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Res() res: Response,
   ) {
     const buffer = await this.collectionsService.generateReceipt(

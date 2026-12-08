@@ -19,6 +19,7 @@ export function ThemeToggle() {
     <Button 
       variant="ghost" 
       size="icon" 
+      aria-label="Toggle theme"
       onClick={handleToggle} 
       className="text-muted-foreground hover:text-foreground" 
       title="Toggle theme"

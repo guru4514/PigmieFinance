@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -138,7 +139,7 @@ export class CustomersController {
   @Get(':id')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async findOne(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')
@@ -155,7 +156,7 @@ export class CustomersController {
   @Roles('org_admin', 'branch_manager', 'agent')
   @AuditAction('customer.update')
   async update(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCustomerDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -168,7 +169,7 @@ export class CustomersController {
   @Roles('org_admin', 'branch_manager')
   @AuditAction('customer.delete')
   async remove(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')
@@ -180,7 +181,7 @@ export class CustomersController {
   @Roles('org_admin', 'branch_manager')
   @AuditAction('customer.update_kyc_status')
   async updateKycStatus(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body('status') status: unknown,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -190,13 +191,14 @@ export class CustomersController {
       user.organizationId,
       id,
       status,
+      user.id,
     );
   }
 
   @Get(':id/loans')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async findLoans(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')
@@ -208,7 +210,7 @@ export class CustomersController {
   @Roles('org_admin', 'branch_manager')
   @AuditAction('customer.grant_portal_access')
   async grantPortalAccess(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: PortalAccessDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -226,7 +228,7 @@ export class CustomersController {
   @Roles('org_admin', 'branch_manager')
   @AuditAction('customer.revoke_portal_access')
   async revokePortalAccess(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')
@@ -241,7 +243,7 @@ export class CustomersController {
   @Get(':id/passbook')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async downloadPassbook(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Res() res: Response,
   ) {

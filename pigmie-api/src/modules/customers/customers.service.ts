@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -22,6 +23,24 @@ import {
   CommitContactImportDto,
   PreviewContactImportDto,
 } from './dto/contact-import.dto';
+
+function omitEncryptedIdProof<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, 'idProofNumberEncrypted'> {
+  const { idProofNumberEncrypted: _encrypted, ...safe } = row;
+  void _encrypted;
+  return safe;
+}
+
+function isAuthEmailConflictError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; status?: unknown };
+  return (
+    err.code === 'email_exists' ||
+    err.code === 'user_already_exists' ||
+    err.status === 409
+  );
+}
 
 @Injectable()
 export class CustomersService {
@@ -104,7 +123,7 @@ export class CustomersService {
       });
 
       return {
-        data,
+        data: data.map(omitEncryptedIdProof),
         meta: {
           page,
           limit,
@@ -158,12 +177,15 @@ export class CustomersService {
         }
       }
 
-      return { ...customer, idProofNumber };
+      return { ...omitEncryptedIdProof(customer), idProofNumber };
     });
   }
 
-  private parseDateOfBirth(dateOfBirth?: string): Date | undefined {
+  private parseDateOfBirth(
+    dateOfBirth?: string | null,
+  ): Date | null | undefined {
     if (dateOfBirth === undefined) return undefined;
+    if (dateOfBirth === null) return null;
     if (
       typeof dateOfBirth !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)
@@ -180,6 +202,30 @@ export class CustomersService {
     return parsed;
   }
 
+  private async resolveWriteActor(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    user: StaffUser,
+    allowedRoles: readonly StaffUser['role'][],
+    deniedMessage: string,
+  ): Promise<StaffUser> {
+    if (user.type !== 'staff' || user.organizationId !== organizationId) {
+      throw new ForbiddenException('Organization mismatch');
+    }
+    await tx.$executeRaw`SELECT id FROM staff WHERE id = ${user.id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
+    const actor = await tx.staff.findFirst({
+      where: { id: user.id, organizationId, isActive: true },
+    });
+    if (!actor || !allowedRoles.includes(actor.role)) {
+      throw new ForbiddenException(deniedMessage);
+    }
+    return {
+      ...user,
+      role: actor.role,
+      branchId: actor.branchId,
+    };
+  }
+
   async create(
     organizationId: string,
     dto: CreateCustomerDto,
@@ -187,11 +233,18 @@ export class CustomersService {
   ) {
     const parsedDob = this.parseDateOfBirth(dto.dateOfBirth);
     return this.tenantPrisma.run(organizationId, async (tx) => {
+      const currentUser = await this.resolveWriteActor(
+        tx,
+        organizationId,
+        user,
+        ['org_admin', 'branch_manager', 'agent'],
+        'Customer creation is not permitted',
+      );
       const assignment = await this.validateAssignment(
         tx,
         organizationId,
         dto,
-        user,
+        currentUser,
       );
       const { idProofNumber, dateOfBirth: _dob, ...dataToSave } = dto;
       void _dob;
@@ -202,7 +255,7 @@ export class CustomersService {
         );
       }
 
-      return tx.customer.create({
+      const created = await tx.customer.create({
         data: {
           ...dataToSave,
           ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
@@ -213,6 +266,7 @@ export class CustomersService {
           portalAccessEnabled: false,
         },
       });
+      return omitEncryptedIdProof(created);
     });
   }
 
@@ -224,22 +278,13 @@ export class CustomersService {
   ) {
     const parsedDob = this.parseDateOfBirth(dto.dateOfBirth);
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      if (user.organizationId !== organizationId)
-        throw new ForbiddenException('Organization mismatch');
-      await tx.$executeRaw`SELECT id FROM staff WHERE id = ${user.id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
-      const actor = await tx.staff.findFirst({
-        where: { id: user.id, organizationId, isActive: true },
-      });
-      if (
-        !actor ||
-        !['org_admin', 'branch_manager', 'agent'].includes(actor.role)
-      )
-        throw new ForbiddenException('Customer update is not permitted');
-      const currentUser: StaffUser = {
-        ...user,
-        role: actor.role,
-        branchId: actor.branchId,
-      };
+      const currentUser = await this.resolveWriteActor(
+        tx,
+        organizationId,
+        user,
+        ['org_admin', 'branch_manager', 'agent'],
+        'Customer update is not permitted',
+      );
       const requestUserRole = currentUser.role;
       const requestUserId = currentUser.id;
       if (requestUserRole === 'agent' && dto.isActive !== undefined) {
@@ -280,6 +325,47 @@ export class CustomersService {
         currentUser,
         customer,
       );
+
+      let syncedAuthEmail: {
+        authUserId: string;
+        previousEmail: string | null;
+      } | null = null;
+      if (dto.email !== undefined && customer.authUserId) {
+        if (dto.email === null) {
+          throw new BadRequestException(
+            'Cannot remove email while a portal account is linked',
+          );
+        }
+        const emailChanged =
+          dto.email.toLowerCase() !== (customer.email ?? '').toLowerCase();
+        if (emailChanged) {
+          if (requestUserRole === 'agent') {
+            throw new ForbiddenException(
+              'Agents cannot change the email of a customer with portal access',
+            );
+          }
+          const authEmailUpdate =
+            await this.supabaseAdmin.auth.admin.updateUserById(
+              customer.authUserId,
+              { email: dto.email },
+            );
+          if (authEmailUpdate.error) {
+            if (isAuthEmailConflictError(authEmailUpdate.error)) {
+              throw new ConflictException(
+                'An account with this email already exists',
+              );
+            }
+            throw new InternalServerErrorException(
+              'Portal account email update failed',
+            );
+          }
+          syncedAuthEmail = {
+            authUserId: customer.authUserId,
+            previousEmail: customer.email ?? null,
+          };
+        }
+      }
+
       const { idProofNumber, dateOfBirth: _dob, ...customerData } = dto;
       void _dob;
       const updateData: Prisma.CustomerUncheckedUpdateInput = {
@@ -288,37 +374,64 @@ export class CustomersService {
         ...(dto.isActive === false ? { portalAccessEnabled: false } : {}),
         ...assignment,
       };
-      if (idProofNumber) {
+      if (idProofNumber === null) {
+        updateData.idProofNumberEncrypted = null;
+      } else if (idProofNumber) {
         updateData.idProofNumberEncrypted = Uint8Array.from(
           this.encryptionService.encrypt(idProofNumber),
         );
       }
 
-      const updatedCustomer = await tx.customer.update({
-        where: { id, organizationId },
-        data: updateData,
-      });
-
-      if (
-        dto.assignedAgentId !== undefined &&
-        dto.assignedAgentId !== customer.assignedAgentId
-      ) {
-        await tx.loan.updateMany({
-          where: {
-            customerId: id,
-            organizationId,
-            status: {
-              in: ['pending_approval', 'active', 'approved', 'defaulted'],
-            },
-          },
-          data: {
-            assignedAgentId:
-              dto.assignedAgentId === null ? null : dto.assignedAgentId,
-          },
+      try {
+        const updatedCustomer = await tx.customer.update({
+          where: { id, organizationId },
+          data: updateData,
         });
-      }
 
-      return updatedCustomer;
+        if (
+          dto.assignedAgentId !== undefined &&
+          dto.assignedAgentId !== customer.assignedAgentId
+        ) {
+          await tx.loan.updateMany({
+            where: {
+              customerId: id,
+              organizationId,
+              status: {
+                in: ['pending_approval', 'active', 'approved', 'defaulted'],
+              },
+            },
+            data: {
+              assignedAgentId:
+                dto.assignedAgentId === null ? null : dto.assignedAgentId,
+            },
+          });
+        }
+
+        return omitEncryptedIdProof(updatedCustomer);
+      } catch (error) {
+        if (syncedAuthEmail?.previousEmail) {
+          try {
+            const revert = await this.supabaseAdmin.auth.admin.updateUserById(
+              syncedAuthEmail.authUserId,
+              { email: syncedAuthEmail.previousEmail },
+            );
+            if (revert.error) throw new Error('Email revert failed');
+          } catch {
+            throw new InternalServerErrorException(
+              'Customer update failed; provider reconciliation is required',
+            );
+          }
+        }
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictException(
+            'A customer with this email or phone already exists',
+          );
+        }
+        throw error;
+      }
     });
   }
 
@@ -330,10 +443,11 @@ export class CustomersService {
         id,
         requestingUserId,
       );
-      return tx.customer.update({
+      const removed = await tx.customer.update({
         where: { id, organizationId },
         data: { isActive: false, portalAccessEnabled: false },
       });
+      return omitEncryptedIdProof(removed);
     });
   }
 
@@ -361,16 +475,57 @@ export class CustomersService {
     });
   }
 
+  private portalInviteRedirectUrl(): string {
+    const isProduction =
+      (process.env.NODE_ENV === 'production' &&
+        process.env.APP_ENV !== 'staging') ||
+      process.env.APP_ENV === 'production';
+    const rawOrigin =
+      process.env.CORS_ORIGIN ??
+      (!isProduction ? 'http://localhost:5173' : undefined);
+    try {
+      const url = new URL(rawOrigin ?? '');
+      if (
+        url.origin !== rawOrigin ||
+        url.username ||
+        url.password ||
+        (url.protocol !== 'https:' &&
+          !(
+            !isProduction &&
+            url.protocol === 'http:' &&
+            ['localhost', '127.0.0.1'].includes(url.hostname)
+          ))
+      ) {
+        throw new Error();
+      }
+      return `${url.origin}/update-password`;
+    } catch {
+      throw new BadRequestException(
+        'A verified application origin is required for portal invitation',
+      );
+    }
+  }
+
   async grantPortalAccess(
     organizationId: string,
     id: string,
     dto: PortalAccessDto,
     requestingUserId: string,
   ) {
+    const redirectTo = this.portalInviteRedirectUrl();
     let createdAuthUserId: string | undefined;
+    let previousEmail: string | null = null;
+    let shouldSendInvite = false;
     const attemptId = randomUUID();
+    let provisionedCustomer: {
+      id: string;
+      email: string | null;
+      authUserId: string | null;
+      portalAccessEnabled: boolean;
+    };
+
     try {
-      return await this.tenantPrisma.run(
+      provisionedCustomer = await this.tenantPrisma.run(
         organizationId,
         async (tx) => {
           const customer = await this.administrativeCustomer(
@@ -413,6 +568,7 @@ export class CustomersService {
             });
           }
 
+          previousEmail = customer.email ?? null;
           const lockKey = provisioningLockKey(attemptId);
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
           const { data, error } =
@@ -428,6 +584,11 @@ export class CustomersService {
             });
 
           if (error || !data.user) {
+            if (isAuthEmailConflictError(error)) {
+              throw new ConflictException(
+                'An account with this email already exists',
+              );
+            }
             throw new InternalServerErrorException(
               'Portal account creation failed',
             );
@@ -435,15 +596,7 @@ export class CustomersService {
 
           const authUserId = data.user.id;
           createdAuthUserId = authUserId;
-
-          if (process.env.APP_ENV !== 'staging') {
-            const inviteRes =
-              await this.supabaseAdmin.auth.admin.inviteUserByEmail(dto.email);
-            if (inviteRes.error || inviteRes.data.user?.id !== authUserId)
-              throw new InternalServerErrorException(
-                'Portal invitation failed',
-              );
-          }
+          shouldSendInvite = process.env.APP_ENV !== 'staging';
 
           return tx.customer.update({
             select: {
@@ -476,13 +629,79 @@ export class CustomersService {
       }
       if (
         error instanceof BadRequestException ||
+        error instanceof ConflictException ||
         error instanceof ForbiddenException ||
         error instanceof NotFoundException ||
         error instanceof InternalServerErrorException
       )
         throw error;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A customer with this email or portal identity already exists',
+        );
+      }
       throw new InternalServerErrorException('Portal provisioning failed');
     }
+
+    if (shouldSendInvite && createdAuthUserId) {
+      let inviteFailed = false;
+      try {
+        const inviteRes = await this.supabaseAdmin.auth.admin.inviteUserByEmail(
+          dto.email,
+          {
+            redirectTo,
+          },
+        );
+        if (inviteRes.error || inviteRes.data.user?.id !== createdAuthUserId) {
+          inviteFailed = true;
+        }
+      } catch {
+        inviteFailed = true;
+      }
+
+      if (inviteFailed) {
+        let compensationFailed = false;
+        try {
+          await this.tenantPrisma.run(organizationId, async (tx) => {
+            await tx.$executeRaw`SELECT id FROM customers WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
+            const current = await tx.customer.findUnique({
+              where: { id, organizationId },
+              select: { authUserId: true },
+            });
+            if (current?.authUserId === createdAuthUserId) {
+              await tx.customer.update({
+                where: { id, organizationId },
+                data: {
+                  authUserId: null,
+                  portalAccessEnabled: false,
+                  email: previousEmail,
+                },
+              });
+            }
+          });
+        } catch {
+          compensationFailed = true;
+        }
+        try {
+          const cleanup =
+            await this.supabaseAdmin.auth.admin.deleteUser(createdAuthUserId);
+          if (cleanup.error) compensationFailed = true;
+        } catch {
+          compensationFailed = true;
+        }
+        if (compensationFailed) {
+          throw new InternalServerErrorException(
+            'Portal invitation failed; provider reconciliation is required',
+          );
+        }
+        throw new InternalServerErrorException('Portal invitation failed');
+      }
+    }
+
+    return provisionedCustomer;
   }
 
   private async administrativeCustomer(
@@ -588,35 +807,41 @@ export class CustomersService {
       this.parseDateOfBirth(cDto.dateOfBirth),
     );
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      const customersToCreate = await Promise.all(
-        dto.customers.map(async (cDto, index) => {
-          const assignment = await this.validateAssignment(
-            tx,
-            organizationId,
-            cDto,
-            user,
-          );
-          const { idProofNumber, dateOfBirth: _dob, ...dataToSave } = cDto;
-          void _dob;
-          const parsedDob = parsedDobs[index];
-          let idProofNumberEncrypted = null;
-          if (idProofNumber) {
-            idProofNumberEncrypted = Uint8Array.from(
-              this.encryptionService.encrypt(idProofNumber),
-            );
-          }
-
-          return {
-            ...dataToSave,
-            ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
-            ...assignment,
-            organizationId,
-            idProofNumberEncrypted,
-            isActive: true,
-            portalAccessEnabled: false,
-          };
-        }),
+      const currentUser = await this.resolveWriteActor(
+        tx,
+        organizationId,
+        user,
+        ['org_admin', 'branch_manager', 'agent'],
+        'Customer creation is not permitted',
       );
+      const customersToCreate: Prisma.CustomerCreateManyInput[] = [];
+      for (const [index, cDto] of dto.customers.entries()) {
+        const assignment = await this.validateAssignment(
+          tx,
+          organizationId,
+          cDto,
+          currentUser,
+        );
+        const { idProofNumber, dateOfBirth: _dob, ...dataToSave } = cDto;
+        void _dob;
+        const parsedDob = parsedDobs[index];
+        let idProofNumberEncrypted = null;
+        if (idProofNumber) {
+          idProofNumberEncrypted = Uint8Array.from(
+            this.encryptionService.encrypt(idProofNumber),
+          );
+        }
+
+        customersToCreate.push({
+          ...dataToSave,
+          ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
+          ...assignment,
+          organizationId,
+          idProofNumberEncrypted,
+          isActive: true,
+          portalAccessEnabled: false,
+        });
+      }
 
       const result = await tx.customer.createMany({
         data: customersToCreate,
@@ -724,22 +949,32 @@ export class CustomersService {
     });
   }
 
-  async updateKycStatus(organizationId: string, id: string, status: unknown) {
+  async updateKycStatus(
+    organizationId: string,
+    id: string,
+    status: unknown,
+    requestingUserId?: string,
+  ) {
     if (
       typeof status !== 'string' ||
       !Object.values(KycStatus).includes(status as KycStatus)
     )
       throw new BadRequestException('Invalid KYC status');
+    if (!requestingUserId)
+      throw new ForbiddenException('Customer administration is not permitted');
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      const customer = await tx.customer.findUnique({
-        where: { id, organizationId },
-      });
-      if (!customer) throw new NotFoundException('Customer not found');
+      await this.administrativeCustomer(
+        tx,
+        organizationId,
+        id,
+        requestingUserId,
+      );
 
-      return tx.customer.update({
+      const updated = await tx.customer.update({
         where: { id, organizationId },
         data: { kycStatus: status as KycStatus },
       });
+      return omitEncryptedIdProof(updated);
     });
   }
 }

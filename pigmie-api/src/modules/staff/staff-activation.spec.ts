@@ -482,4 +482,23 @@ describe('Existing staff activation', () => {
     };
     expect(lastQuery.where.newValue.equals).not.toBe('original');
   });
+
+  it('blocks localhost HTTP redirect when NODE_ENV=production unless APP_ENV=staging', async () => {
+    const { service, identity } = harness();
+    process.env.NODE_ENV = 'production';
+    delete process.env.APP_ENV;
+    process.env.CORS_ORIGIN = 'http://localhost:5173';
+    await expect(
+      service.accountSetup('org', 'staff', 'admin', true),
+    ).rejects.toThrow('verified application origin');
+    expect(inviteUserByEmail).not.toHaveBeenCalled();
+
+    process.env.APP_ENV = 'staging';
+    process.env.STAGING_EMAIL_PROVIDER_VERIFIED = 'true';
+    process.env.STAGING_STAFF_INVITATION_RECIPIENTS = identity.email;
+    await expect(
+      service.accountSetup('org', 'staff', 'admin', true),
+    ).resolves.toMatchObject({ status: 'requested' });
+    expect(inviteUserByEmail).toHaveBeenCalledTimes(1);
+  });
 });

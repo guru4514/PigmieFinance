@@ -4,9 +4,13 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+
+const trimString = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
 
 export class QueryAuditLogsDto {
   @IsOptional()
@@ -23,11 +27,15 @@ export class QueryAuditLogsDto {
   limit?: number = 20;
 
   @IsOptional()
+  @Transform(trimString)
   @IsString()
+  @MaxLength(100)
   action?: string;
 
   @IsOptional()
+  @Transform(trimString)
   @IsString()
+  @MaxLength(50)
   entityType?: string;
 
   @IsOptional()

@@ -28,9 +28,10 @@ import { ArrowLeft, CheckCircle, AlertTriangle, FileText, Download, User, Play, 
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { apiClient } from '@/shared/lib/api-client';
+import { extractApiErrorMessage } from '@/shared/lib/utils';
 import { toast } from 'sonner';
 import { openWhatsApp, generateReceiptMessage } from '@/shared/lib/whatsapp';
-import { ReceiptModal, ReceiptCollection } from '@/features/collections/components/receipt-modal';
+import { ReceiptModal, type ReceiptModalCollection } from '@/features/collections/components/receipt-modal';
 import { CollectionReversalDialog } from '@/features/collections/components/collection-reversal-dialog';
 import { receiptDate } from '@/features/collections/lib/receipt';
 import { useTranslation } from 'react-i18next';
@@ -42,7 +43,7 @@ type Tab = 'overview' | 'schedule' | 'collections' | 'documents';
 export const LoanDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation();
-  const { data: loanResponse, isLoading: loading } = useLoanDetails(id || '');
+  const { data: loanResponse, isLoading: loading, isError: loanError, error: loanLoadError, refetch: refetchLoan } = useLoanDetails(id || '');
   const loan = loanResponse;
   
   const { data: scheduleResponse, isLoading: scheduleLoading } = useLoanSchedule(id || '');
@@ -65,7 +66,7 @@ export const LoanDetailPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [downloadingStatement, setDownloadingStatement] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<ReceiptCollection | null>(null);
+  const [selectedReceipt, setSelectedReceipt] = useState<ReceiptModalCollection | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [reversalCollectionId, setReversalCollectionId] = useState<string | null>(null);
   const [docPendingDelete, setDocPendingDelete] = useState<DocumentRecord | null>(null);
@@ -115,6 +116,19 @@ export const LoanDetailPage: React.FC = () => {
     return <div className="p-8 flex justify-center"><LoadingSpinner className="w-8 h-8 text-primary" /></div>;
   }
 
+  if (loanError) {
+    return (
+      <div className="p-8 text-center space-y-3" role="alert">
+        <p className="text-destructive">
+          {extractApiErrorMessage(loanLoadError, 'Failed to load loan details.')}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => void refetchLoan()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
   if (!loan) {
     return <div className="p-8 text-center text-destructive">Loan not found</div>;
   }
@@ -153,6 +167,7 @@ export const LoanDetailPage: React.FC = () => {
                   customerName: loan.customer?.fullName || loan.customerId,
                   customerPhone: loan.customer?.phone || loan.customer?.phoneNumber,
                   loanId: loan.id,
+                  loanCode: loan.loanCode,
                   outstandingBalance: Number(loan.outstandingBalance ?? 0),
                   receiptNumber: latestCol?.receiptNumber || undefined,
                 });
@@ -201,11 +216,11 @@ export const LoanDetailPage: React.FC = () => {
                 </Button>
                 <Button 
                   onClick={() => {
-                    const reason = prompt('Enter rejection reason:');
+                    const reason = prompt('Enter rejection reason:')?.trim();
                     if (reason) rejectLoan.mutate({ id: loan.id, reason });
                   }}
                   disabled={rejectLoan.isPending}
-                  className="bg-red-500/20 text-red-700 dark:text-red-300 hover:bg-red-500/30 border border-red-500/40 gap-2"
+                  className="bg-red-500/15 text-red-800 dark:text-red-300 hover:bg-red-500/25 border border-red-500/40 gap-2"
                 >
                   Reject
                 </Button>
@@ -248,21 +263,24 @@ export const LoanDetailPage: React.FC = () => {
                     }
                   }}
                   disabled={markDefaultLoan.isPending}
-                  className="bg-yellow-500/20 text-amber-700 dark:text-yellow-400 hover:bg-yellow-500/30 border border-amber-500/40 gap-2"
+                  className="bg-yellow-500/20 text-amber-800 dark:text-yellow-300 hover:bg-yellow-500/30 border border-amber-500/40 gap-2"
                 >
                   {markDefaultLoan.isPending ? <LoadingSpinner className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
                   Mark Default
                 </Button>
-                <Button 
-                  onClick={() => {
-                    const reason = prompt('Enter write-off reason:');
-                    if (reason) writeOffLoan.mutate({ id: loan.id, reason });
-                  }}
-                  disabled={writeOffLoan.isPending}
-                  className="bg-red-500/20 text-red-700 dark:text-red-400 hover:bg-red-500/30 border border-red-500/40 gap-2"
-                >
-                  Write Off
-                </Button>
+                <RoleGate allowedRoles={['org_admin']}>
+                  <Button 
+                    onClick={() => {
+                      const reason = prompt('Enter write-off reason:')?.trim();
+                      if (reason) writeOffLoan.mutate({ id: loan.id, reason });
+                    }}
+                    disabled={writeOffLoan.isPending}
+                    className="bg-red-500/15 text-red-800 dark:text-red-300 hover:bg-red-500/25 border border-red-500/40 gap-2"
+                  >
+                    {writeOffLoan.isPending ? <LoadingSpinner className="w-4 h-4" /> : null}
+                    Write Off
+                  </Button>
+                </RoleGate>
               </>
             )}
           </RoleGate>
@@ -465,7 +483,8 @@ export const LoanDetailPage: React.FC = () => {
                                     collectionMethod: col.collectionMethod || 'cash',
                                     customerName: loan.customer?.fullName || loan.customerId,
                                     customerPhone: loan.customer?.phone || loan.customer?.phoneNumber,
-                                    loanId: loan.loanCode || loan.id,
+                                    loanId: loan.id,
+                                    loanCode: loan.loanCode,
                                     outstandingBalance: Number(loan.outstandingBalance ?? 0),
                                     receiptNumber: col.receiptNumber || undefined,
                                   });

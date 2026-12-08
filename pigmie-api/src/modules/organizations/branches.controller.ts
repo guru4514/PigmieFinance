@@ -5,6 +5,7 @@ import {
   Patch,
   Delete,
   Param,
+  ParseUUIDPipe,
   Body,
   UseGuards,
   ForbiddenException,
@@ -61,7 +62,7 @@ export class BranchesController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getBranch(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     if (user.type !== 'staff') throw new ForbiddenException();
     return this.organizationsService.getBranch(
@@ -76,7 +77,7 @@ export class BranchesController {
   @AuditAction('branch.update')
   async updateBranch(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateBranchDto,
   ) {
     if (user.type !== 'staff') throw new ForbiddenException();
@@ -93,7 +94,7 @@ export class BranchesController {
   @AuditAction('branch.delete')
   async deleteBranch(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     if (user.type !== 'staff') throw new ForbiddenException();
     return this.organizationsService.deleteBranch(

@@ -12,12 +12,12 @@ export class PortalService {
   async getMe(organizationId: string, customerId: string) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const customer = await tx.customer.findUnique({
-        where: { id: customerId },
+        where: { id: customerId, organizationId },
       });
       if (!customer) throw new NotFoundException('Customer not found');
 
       const activeLoans = await tx.loan.count({
-        where: { customerId, status: 'active' },
+        where: { customerId, organizationId, status: 'active' },
       });
 
       return {
@@ -44,7 +44,7 @@ export class PortalService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
-        where: { id: loanId },
+        where: { id: loanId, organizationId },
         include: { loanProduct: true },
       });
       if (!loan) throw new NotFoundException('Loan not found');
@@ -61,14 +61,14 @@ export class PortalService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
-        where: { id: loanId },
+        where: { id: loanId, organizationId },
       });
       if (!loan) throw new NotFoundException('Loan not found');
       if (loan.customerId !== customerId)
         throw new ForbiddenException('Access denied');
 
       return tx.loanSchedule.findMany({
-        where: { loanId },
+        where: { loanId, loan: { organizationId } },
         orderBy: { installmentNumber: 'asc' },
       });
     });
@@ -81,14 +81,14 @@ export class PortalService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const loan = await tx.loan.findUnique({
-        where: { id: loanId },
+        where: { id: loanId, organizationId },
       });
       if (!loan) throw new NotFoundException('Loan not found');
       if (loan.customerId !== customerId)
         throw new ForbiddenException('Access denied');
 
       return tx.collection.findMany({
-        where: { loanId, customerId },
+        where: { loanId, customerId, organizationId },
         orderBy: { collectedAt: 'desc' },
         select: {
           id: true,

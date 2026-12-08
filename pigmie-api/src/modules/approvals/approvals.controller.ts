@@ -3,11 +3,13 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Query,
   Body,
   UseGuards,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from '@nestjs/common';
 import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -26,12 +28,13 @@ export class ApprovalsController {
   constructor(private readonly approvalsService: ApprovalsService) {}
 
   @Post()
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @Roles('org_admin', 'branch_manager', 'agent')
   @AuditAction('approval.create')
   async create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateApprovalDto,
   ) {
+    if (user.type !== 'staff') throw new ForbiddenException();
     return this.approvalsService.create(user.organizationId, user.id, dto);
   }
 
@@ -54,7 +57,7 @@ export class ApprovalsController {
   @Roles('org_admin', 'branch_manager', 'agent')
   async findOne(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.approvalsService.findOne(user.organizationId, id, user);
   }
@@ -65,8 +68,9 @@ export class ApprovalsController {
   @AuditAction('approval.approve')
   async approve(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
+    if (user.type !== 'staff') throw new ForbiddenException();
     return this.approvalsService.approve(user.organizationId, id, user.id);
   }
 
@@ -76,9 +80,10 @@ export class ApprovalsController {
   @AuditAction('approval.reject')
   async reject(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: ReviewApprovalDto,
   ) {
+    if (user.type !== 'staff') throw new ForbiddenException();
     return this.approvalsService.reject(user.organizationId, id, user.id, dto);
   }
 }

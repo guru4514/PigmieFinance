@@ -35,18 +35,26 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { openWhatsApp, generateReminderMessage } from "@/shared/lib/whatsapp";
+import {
+  openWhatsApp,
+  generateReminderMessage,
+  computeLoanDaysOverdue,
+  getEarliestUnpaidDueDate,
+  type DueLoanOverdueInput,
+} from "@/shared/lib/whatsapp";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
   ReceiptModal,
-  ReceiptCollection,
+  type ReceiptModalCollection,
 } from "@/features/collections/components/receipt-modal";
+import { receiptDate } from "@/features/collections/lib/receipt";
 import { businessDay } from "@/shared/lib/offline-workspace";
 
 interface TodayCardItem {
   id: string;
   loanId: string;
+  loanCode?: string;
   customerName: string;
   phone?: string | null;
   location: string;
@@ -57,6 +65,7 @@ interface TodayCardItem {
   visitedToday: boolean;
   status: "collected" | "pending";
   daysOverdue: number;
+  reminderDueDate: string;
 }
 
 const PresetAmountChip = ({
@@ -90,9 +99,9 @@ const CollectionCard = ({
   pendingAmount: number;
   pendingEvidenceAmount: number;
   queueUnavailable: boolean;
-  onReceipt: (receipt: ReceiptCollection) => void;
+  onReceipt: (receipt: ReceiptModalCollection) => void;
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const amountInputId = useId();
   const [expanded, setExpanded] = useState(false);
   const [customAmount, setCustomAmount] = useState<number | "">(item.amountDue);
@@ -214,6 +223,7 @@ const CollectionCard = ({
           customerName: item.customerName,
           customerPhone: item.phone || undefined,
           loanId: payload.loanId,
+          loanCode: item.loanCode,
         });
         return;
       }
@@ -228,6 +238,7 @@ const CollectionCard = ({
         customerName: item.customerName,
         customerPhone: item.phone || undefined,
         loanId: recorded.loanId,
+        loanCode: item.loanCode,
       });
     } catch (error: unknown) {
       toast.error(
@@ -462,8 +473,8 @@ const CollectionCard = ({
                 const msg = generateReminderMessage({
                   customerName: item.customerName,
                   dueAmount: item.amountDue,
-                  dueDate: new Date().toLocaleDateString(),
-                  daysOverdue: item.daysOverdue || 0,
+                  dueDate: receiptDate(item.reminderDueDate, i18n.language),
+                  daysOverdue: item.daysOverdue,
                 });
                 openWhatsApp(item.phone, msg);
               }}
@@ -482,7 +493,7 @@ export function CollectionsTodayPage() {
   const { t } = useTranslation();
   const { user, session } = useAuth();
   const isAccountant = user?.userType === "staff" && user.role === "accountant";
-  const [receipt, setReceipt] = useState<ReceiptCollection | null>(null);
+  const [receipt, setReceipt] = useState<ReceiptModalCollection | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState(businessDay());
   const {
@@ -504,9 +515,13 @@ export function CollectionsTodayPage() {
 
   const collections = useMemo<TodayCardItem[]>(() => {
     return collectionsRaw.map((loan) => {
+      const overdueInput = loan as typeof loan &
+        DueLoanOverdueInput & { loanCode?: string };
+      const earliestDue = getEarliestUnpaidDueDate(overdueInput);
       return {
         id: loan.loanId,
         loanId: loan.loanId,
+        loanCode: overdueInput.loanCode,
         customerName: loan.customer?.fullName,
         phone: loan.customer?.phone,
         location: loan.customer?.address || "N/A",
@@ -516,10 +531,11 @@ export function CollectionsTodayPage() {
         collectedToday: loan.collectedToday || 0,
         visitedToday: loan.visitedToday || false,
         status: (loan.totalRemaining || 0) <= 0 ? "collected" : "pending",
-        daysOverdue: loan.overdueAmount > 0 ? 1 : 0,
+        daysOverdue: computeLoanDaysOverdue(overdueInput, selectedDate),
+        reminderDueDate: earliestDue ?? selectedDate,
       };
     });
-  }, [collectionsRaw]);
+  }, [collectionsRaw, selectedDate]);
 
   const filteredCollections = useMemo(() => {
     if (!searchQuery) return collections;

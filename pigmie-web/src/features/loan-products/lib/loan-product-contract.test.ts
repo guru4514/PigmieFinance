@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLoanProductUpdatePayload,
+  createLoanProductSchema,
   formatProductTenureRange,
   loanProductListResponseSchema,
   loanProductSchema,
@@ -77,6 +78,90 @@ describe('loan product contracts and formatting', () => {
     expect(() =>
       buildLoanProductUpdatePayload({ name: '   ', isActive: true }),
     ).toThrow();
+  });
+
+  it('validates biweekly frequency, decimal rates, integer tenure bounds, and min <= max invariants', () => {
+    expect(
+      createLoanProductSchema.parse({
+        name: 'Biweekly Working Capital',
+        interestType: 'reducing_balance',
+        interestRateAnnual: 14.75,
+        collectionFrequency: 'biweekly',
+        minAmount: 5000,
+        maxAmount: 25000,
+        minTenure: 6,
+        maxTenure: 24,
+        processingFee: 0,
+      }).collectionFrequency,
+    ).toBe('biweekly');
+
+    expect(
+      createLoanProductSchema.safeParse({
+        name: 'Bad Tenure Decimal',
+        interestType: 'flat',
+        interestRateAnnual: 12.25,
+        collectionFrequency: 'biweekly',
+        minAmount: 1000,
+        maxAmount: 5000,
+        minTenure: 1.5,
+        maxTenure: 10,
+      }).success,
+    ).toBe(false);
+
+    const invertedTenure = createLoanProductSchema.safeParse({
+      name: 'Inverted Tenure',
+      interestType: 'flat',
+      interestRateAnnual: 12.25,
+      collectionFrequency: 'monthly',
+      minAmount: 1000,
+      maxAmount: 5000,
+      minTenure: 12,
+      maxTenure: 6,
+    });
+    expect(invertedTenure.success).toBe(false);
+    if (!invertedTenure.success) {
+      expect(invertedTenure.error.issues[0]?.path).toEqual(['maxTenure']);
+    }
+
+    const invertedAmount = createLoanProductSchema.safeParse({
+      name: 'Inverted Amount',
+      interestType: 'flat',
+      interestRateAnnual: 12,
+      collectionFrequency: 'daily',
+      minAmount: 10000,
+      maxAmount: 5000,
+      minTenure: 10,
+      maxTenure: 30,
+    });
+    expect(invertedAmount.success).toBe(false);
+    if (!invertedAmount.success) {
+      expect(invertedAmount.error.issues[0]?.path).toEqual(['maxAmount']);
+    }
+
+    expect(
+      createLoanProductSchema.safeParse({
+        name: 'Zero Rate Rejected',
+        interestType: 'flat',
+        interestRateAnnual: 0,
+        collectionFrequency: 'daily',
+        minAmount: 1000,
+        maxAmount: 5000,
+        minTenure: 10,
+        maxTenure: 30,
+      }).success,
+    ).toBe(false);
+    expect(
+      createLoanProductSchema.safeParse({
+        name: 'Precision Rejected',
+        interestType: 'flat',
+        interestRateAnnual: 12.1234,
+        collectionFrequency: 'daily',
+        minAmount: 1000.123,
+        maxAmount: 5000,
+        minTenure: 10,
+        maxTenure: 30,
+      }).success,
+    ).toBe(false);
   });
 
   it('formats tenure limits with frequency-accurate units', () => {

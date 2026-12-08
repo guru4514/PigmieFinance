@@ -86,10 +86,13 @@ export class SupabaseAuthGuard implements CanActivate {
           role: true,
           branchId: true,
           isActive: true,
+          organization: { select: { isActive: true } },
         },
       });
       if (staff && !staff.isActive)
         throw new UnauthorizedException('Staff account is disabled');
+      if (staff && staff.organization?.isActive === false)
+        throw new UnauthorizedException('Organization is disabled');
       if (staff?.isActive) {
         const bootstrap: unknown = Reflect.getMetadata(
           ALLOW_FIRST_FACTOR_KEY,
@@ -122,10 +125,13 @@ export class SupabaseAuthGuard implements CanActivate {
           organizationId: true,
           isActive: true,
           portalAccessEnabled: true,
+          organization: { select: { isActive: true } },
         },
       });
       if (customer && (!customer.isActive || !customer.portalAccessEnabled))
         throw new UnauthorizedException('Customer portal access is disabled');
+      if (customer && customer.organization?.isActive === false)
+        throw new UnauthorizedException('Organization is disabled');
       if (customer?.isActive && customer.portalAccessEnabled) {
         request.user = {
           type: 'customer',

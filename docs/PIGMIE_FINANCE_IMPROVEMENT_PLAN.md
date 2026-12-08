@@ -4,7 +4,11 @@
 
 This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
 
-**Current position: Wave 1 & Wave 2 Critical/High bugs and messaging (`sns`) hardening remediated and verified locally building on `52e709e`; Wave 3/4 polish, authorized additive DB indexes, financial opening migration, and multi-role/portal browser acceptance remain open.** Verified after final edits: backend (**61 unit/HTTP suites / 753 tests**, **16 E2E tests**, **29 script tests**, ESLint/`tsc`/`nest build`/`verify:runtime-package`), web (**30 Vitest files / 204 tests**, `oxlint`/`tsc`/`vite build`, **9/9 synthetic Chromium suites**), secret scans (`637` scanned, `0` blocked), and live staging admin smoke checks across fixed notification/SMS/schedule/restructure/reversal/collection routes passed with zero console errors. Schema/migrations (`0001–0010`), migration `0006` provenance, `contact-import.*`, `offline-queue.ts`, `offline-workspace.ts`, Backlog 17 (R2/backups), Backlog 23/24, and remote publication remain untouched/deferred.
+**Current position: Waves 1–4 Critical/High/Medium code, messaging (`sns`), role parity, ops script, and CI remediation completed and verified locally building on `8ad3431`; authorized additive schema indexes, remote CI execution, financial opening migration, and live multi-role/portal staging walkthrough remain gated.** Verified after final edits: backend (**62 unit/HTTP suites / 786 tests**, **16 E2E tests**, **57 script tests**, ESLint/`tsc`/`nest build`/`verify:runtime-package`/`staging.mjs check`), web (**36 Vitest files / 224 tests**, `oxlint`/`tsc`/`vite build`, **4 web script tests**, **9/9 desktop Chromium suites**), and secret scans (`651` scanned, `0` blocked). Schema/migrations (`0001–0010`), migration `0006` provenance, `contact-import.*`, `offline-queue.ts`, `offline-workspace.ts`, Backlog 17 (R2/backups), Backlog 23/24, and remote publication remain untouched/deferred.
+
+### Previous checkpoint — 8 December 2026 (Wave 1 & 2 — `8ad3431`)
+
+Wave 1 & Wave 2 Critical/High fixes and messaging (`sns`) hardening verified locally (`753` unit/HTTP + `16` E2E, `204` Vitest + `9/9` Chrome suites, and live staging admin smoke check).
 
 ### Previous checkpoint — 8 December 2026 (prior to Wave 1 & 2)
 

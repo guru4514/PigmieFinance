@@ -41,7 +41,7 @@ export class StaffController {
   @Get(':id')
   @Roles('org_admin', 'branch_manager')
   async findOne(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')
@@ -65,7 +65,7 @@ export class StaffController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   @AuditAction('staff.update')
   async update(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateStaffDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -107,7 +107,7 @@ export class StaffController {
   @Roles('org_admin')
   @AuditAction('staff.delete')
   async remove(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff')

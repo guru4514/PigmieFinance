@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { AuditLogsService } from './audit-logs.service';
@@ -60,5 +60,46 @@ describe('Current administrator audit access', () => {
     expect(tx.staff.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
       tx.auditLog.findMany.mock.invocationCallOrder[0],
     );
+  });
+
+  it('includes the full end-of-day for dateTo YYYY-MM-DD and aligns entityType aliases', async () => {
+    const { tx, service } = harness();
+    await service.findAll(
+      'org',
+      {
+        action: '  cash_deposit.verify  ',
+        entityType: 'cash_deposit',
+        dateFrom: '2026-10-14',
+        dateTo: '2026-10-14',
+      },
+      'admin',
+    );
+
+    expect(tx.auditLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organizationId: 'org',
+          action: 'cash_deposit.verify',
+          entityType: {
+            in: ['cash_deposit', 'CashDeposit', 'cashdeposit'],
+          },
+          createdAt: {
+            gte: new Date('2026-10-14T00:00:00.000Z'),
+            lt: new Date('2026-10-15T00:00:00.000Z'),
+          },
+        },
+      }),
+    );
+
+    await expect(
+      service.findAll(
+        'org',
+        { dateFrom: '2026-10-15', dateTo: '2026-10-14' },
+        'admin',
+      ),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.findAll('org', { dateTo: '2026-02-30' }, 'admin'),
+    ).rejects.toThrow(BadRequestException);
   });
 });

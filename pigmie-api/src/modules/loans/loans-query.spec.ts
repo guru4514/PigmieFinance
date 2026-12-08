@@ -15,6 +15,9 @@ function harness() {
       findMany: jest
         .fn<Promise<unknown[]>, [Prisma.LoanFindManyArgs]>()
         .mockResolvedValue([]),
+      findFirst: jest
+        .fn<Promise<unknown>, [Prisma.LoanFindFirstArgs]>()
+        .mockResolvedValue(null),
       count: jest
         .fn<Promise<number>, [Prisma.LoanCountArgs]>()
         .mockResolvedValue(0),
@@ -176,5 +179,22 @@ describe('Loans list query search and scoping', () => {
         { search: 'LN' },
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('strips idProofNumberEncrypted from customer returned by findOne', async () => {
+    const { service, tx } = harness();
+    tx.loan.findFirst.mockResolvedValue({
+      id: 'loan-1',
+      organizationId: 'org-1',
+      customer: {
+        id: 'cust-1',
+        fullName: 'Borrower',
+        idProofNumberEncrypted: Buffer.from([1, 2, 3]),
+      },
+    });
+
+    const result = await service.findOne('org-1', 'loan-1');
+    expect(result.customer).not.toHaveProperty('idProofNumberEncrypted');
+    expect(result.customer).toEqual({ id: 'cust-1', fullName: 'Borrower' });
   });
 });

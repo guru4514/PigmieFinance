@@ -26,6 +26,9 @@ export class PdfService {
           },
           collections: {
             orderBy: { collectionDate: 'asc' },
+            include: {
+              collectedBy: { select: { fullName: true } },
+            },
           },
         },
       });
@@ -131,7 +134,13 @@ export class PdfService {
         doc.fontSize(14).text('Collections History', { underline: true });
         doc.moveDown(0.5);
 
-        const collHeaders = ['Date', 'Amount', 'Status', 'Agent/Staff ID'];
+        const isCustomerPortal = Boolean(customerId);
+        const collHeaders = [
+          'Date',
+          'Amount',
+          'Status',
+          isCustomerPortal ? 'Method' : 'Collected By',
+        ];
         y = doc.y;
 
         doc.fontSize(10);
@@ -155,10 +164,17 @@ export class PdfService {
             align: 'left',
           });
           doc.text(coll.status, 50 + 110 * 2, y, { width: 110, align: 'left' });
-          doc.text(coll.collectedById, 50 + 110 * 3, y, {
-            width: 110,
-            align: 'left',
-          });
+          doc.text(
+            isCustomerPortal
+              ? (coll.collectionMethod ?? '-')
+              : (coll.collectedBy?.fullName ?? '-'),
+            50 + 110 * 3,
+            y,
+            {
+              width: 110,
+              align: 'left',
+            },
+          );
           doc.moveDown(0.5);
         });
 

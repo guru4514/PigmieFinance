@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useAuth } from "@/shared/hooks/use-auth";
 import {
   prepareOfflineWorkspace,
@@ -19,15 +21,89 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import {
   ReceiptModal,
-  type ReceiptCollection,
+  type ReceiptModalCollection,
 } from "../components/receipt-modal";
 import { useTranslation } from "react-i18next";
 
-export function OfflineWorkspacePage() {
+type SnapshotLoan = OfflineSnapshot["loans"][number];
+
+function OfflineLoanPaymentForm({
+  loan,
+  snapshotDate,
+  pending,
+  busy,
+  online,
+  onSave,
+  onViewReceipt,
+}: {
+  loan: SnapshotLoan;
+  snapshotDate: string;
+  pending: PendingCollection[];
+  busy: boolean;
+  online: boolean;
+  onSave: (loan: SnapshotLoan, amount: number) => Promise<void>;
+  onViewReceipt: (item: PendingCollection, loan: SnapshotLoan) => void;
+}) {
   const { t } = useTranslation();
+  const [amountInput, setAmountInput] = useState<string>(String(loan.amountDue));
+
+  useEffect(() => {
+    setAmountInput(String(loan.amountDue));
+  }, [loan.amountDue, snapshotDate]);
+
+  const loanPending = pending.filter((item) => item.loanId === loan.loanId);
+
+  return (
+    <form
+      className="space-y-2 rounded border p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const amount = Number(amountInput);
+        void onSave(loan, amount);
+      }}
+    >
+      <p>
+        {loan.customerName} · {loan.loanCode} · estimated due ₹
+        {loan.amountDue}
+      </p>
+      <Input
+        aria-label={`Amount for ${loan.loanCode}`}
+        name="amount"
+        type="number"
+        min="0.01"
+        step="0.01"
+        value={amountInput}
+        onChange={(event) => setAmountInput(event.target.value)}
+        required
+      />
+      <Button
+        disabled={
+          busy ||
+          online ||
+          loanPending.length > 0
+        }
+      >
+        Save provisional cash payment
+      </Button>
+      {loanPending.map((item) => (
+        <Button
+          key={item.clientGeneratedId}
+          type="button"
+          variant="outline"
+          onClick={() => onViewReceipt(item, loan)}
+        >
+          {t("recordHelp.savedReceipt")}
+        </Button>
+      ))}
+    </form>
+  );
+}
+
+export function OfflineWorkspacePage() {
+  const queryClient = useQueryClient();
   const [receipt, setReceipt] = useState<{
     account: string;
-    value: ReceiptCollection;
+    value: ReceiptModalCollection;
   }>();
   const { session, isMfaVerified } = useAuth();
   const [state, setState] = useState<{
@@ -48,6 +124,7 @@ export function OfflineWorkspacePage() {
     "Device storage retention is not guaranteed. Do not clear site data with pending work.",
   );
   const [revision, setRevision] = useState(0);
+
   useEffect(() => {
     let active = true;
     let refreshVersion = 0;
@@ -106,7 +183,9 @@ export function OfflineWorkspacePage() {
       events.forEach((event) => window.removeEventListener(event, refresh));
     };
   }, [session, isMfaVerified, revision]);
+
   const current = state?.account === session?.user.id ? state : undefined;
+
   const run = async (action: () => Promise<unknown>) => {
     if (running.current) return;
     running.current = true;
@@ -145,6 +224,82 @@ export function OfflineWorkspacePage() {
       setRevision((value) => value + 1);
     }
   };
+
+  const handleManualSync = () => {
+    if (!current?.snapshot) return;
+    const owner = current.snapshot.owner;
+    void run(async () => {
+      const result = await processSyncQueue(owner);
+      if (
+        result.synced > 0 ||
+        Object.keys(result.acknowledged).length > 0
+      ) {
+        await queryClient.invalidateQueries({ queryKey: ["collections"] });
+        await queryClient.invalidateQueries({ queryKey: ["loans"] });
+        await queryClient.invalidateQueries({ queryKey: ["reports"] });
+        toast.success(
+          result.synced > 0
+            ? `Synced ${result.synced} collection(s)`
+            : "Payment confirmed. Photo delivery still needs retry.",
+        );
+      } else {
+        toast.info(
+          "No collections synced. Saved entries remain on this device; check the messages below.",
+        );
+      }
+    });
+  };
+
+  const handleSaveOffline = async (loan: SnapshotLoan, amount: number) => {
+    if (!current?.snapshot || !session) return;
+    const snapshotDate = current.snapshot.date;
+    await run(async () => {
+      const payment = {
+        clientGeneratedId: crypto.randomUUID(),
+        loanId: loan.loanId,
+        amount,
+        collectionDate: snapshotDate,
+        collectedAt: new Date().toISOString(),
+        collectionMethod: "cash" as const,
+      };
+      await recordOfflineCollection(payment);
+      setReceipt({
+        account: session.user.id,
+        value: {
+          id: payment.clientGeneratedId,
+          state: "provisional",
+          amount: payment.amount,
+          collectionDate: payment.collectionDate,
+          collectionMethod: "cash",
+          customerName: loan.customerName,
+          loanId: loan.loanId,
+          loanCode: loan.loanCode,
+        },
+      });
+    });
+  };
+
+  const openSavedReceipt = (item: PendingCollection, loan: SnapshotLoan) => {
+    if (!session) return;
+    setReceipt({
+      account: session.user.id,
+      value: {
+        id:
+          item.paymentAcknowledgement?.collection.id ??
+          item.clientGeneratedId,
+        state: item.paymentAcknowledgement ? "confirmed" : "provisional",
+        receiptNumber:
+          item.paymentAcknowledgement?.collection.receiptNumber ?? undefined,
+        amount: item.amount,
+        collectionDate: item.collectionDate,
+        collectionMethod: item.collectionMethod,
+        customerName: loan.customerName,
+        loanId: loan.loanId,
+        loanCode: loan.loanCode,
+      },
+    });
+  };
+
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-6">
       <h1 className="text-2xl font-semibold">Offline assigned collections</h1>
@@ -164,7 +319,7 @@ export function OfflineWorkspacePage() {
         confirmation.
       </p>
       <Button
-        disabled={busy || !online || !session}
+        disabled={busy || !online || !session || !isMfaVerified}
         onClick={() =>
           void run(async () => {
             await prepareOfflineWorkspace();
@@ -181,6 +336,11 @@ export function OfflineWorkspacePage() {
       >
         Prepare assigned data
       </Button>
+      {session && !isMfaVerified && (
+        <p role="status" className="text-sm text-amber-700 dark:text-amber-400">
+          Complete authenticator verification before preparing offline data.
+        </p>
+      )}
       <p role="status">
         {current?.snapshot
           ? `Prepared ${current.snapshot.loans.length} loans at ${new Date(current.snapshot.preparedAt).toLocaleString()}. Offline access ends ${new Date(current.snapshot.expiresAt).toLocaleString()}.`
@@ -216,101 +376,21 @@ export function OfflineWorkspacePage() {
           </p>
           <Button
             disabled={busy || !online}
-            onClick={() =>
-              void run(() => processSyncQueue(current.snapshot!.owner))
-            }
+            onClick={handleManualSync}
           >
             Synchronize saved work
           </Button>
           {current.snapshot.loans.map((loan) => (
-            <form
-              key={loan.loanId}
-              className="space-y-2 rounded border p-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const amount = Number(
-                  new FormData(event.currentTarget).get("amount"),
-                );
-                void run(async () => {
-                  const payment = {
-                    clientGeneratedId: crypto.randomUUID(),
-                    loanId: loan.loanId,
-                    amount,
-                    collectionDate: current.snapshot!.date,
-                    collectedAt: new Date().toISOString(),
-                    collectionMethod: "cash" as const,
-                  };
-                  await recordOfflineCollection(payment);
-                  setReceipt({
-                    account: session!.user.id,
-                    value: {
-                      id: payment.clientGeneratedId,
-                      state: "provisional",
-                      amount: payment.amount,
-                      collectionDate: payment.collectionDate,
-                      collectionMethod: "cash",
-                      customerName: loan.customerName,
-                      loanId: loan.loanId,
-                    },
-                  });
-                });
-              }}
-            >
-              <p>
-                {loan.customerName} · {loan.loanCode} · estimated due ₹
-                {loan.amountDue}
-              </p>
-              <Input
-                aria-label={`Amount for ${loan.loanCode}`}
-                name="amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                defaultValue={loan.amountDue}
-                required
-              />
-              <Button
-                disabled={
-                  busy ||
-                  online ||
-                  current.pending.some((item) => item.loanId === loan.loanId)
-                }
-              >
-                Save provisional cash payment
-              </Button>
-              {current.pending
-                .filter((item) => item.loanId === loan.loanId)
-                .map((item) => (
-                  <Button
-                    key={item.clientGeneratedId}
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      setReceipt({
-                        account: session!.user.id,
-                        value: {
-                          id:
-                            item.paymentAcknowledgement?.collection.id ??
-                            item.clientGeneratedId,
-                          state: item.paymentAcknowledgement
-                            ? "confirmed"
-                            : "provisional",
-                          receiptNumber:
-                            item.paymentAcknowledgement?.collection
-                              .receiptNumber ?? undefined,
-                          amount: item.amount,
-                          collectionDate: item.collectionDate,
-                          collectionMethod: item.collectionMethod,
-                          customerName: loan.customerName,
-                          loanId: loan.loanId,
-                        },
-                      })
-                    }
-                  >
-                    {t("recordHelp.savedReceipt")}
-                  </Button>
-                ))}
-            </form>
+            <OfflineLoanPaymentForm
+              key={`${loan.loanId}-${current.snapshot!.preparedAt}`}
+              loan={loan}
+              snapshotDate={current.snapshot!.date}
+              pending={current.pending}
+              busy={busy}
+              online={online}
+              onSave={handleSaveOffline}
+              onViewReceipt={openSavedReceipt}
+            />
           ))}
         </>
       )}

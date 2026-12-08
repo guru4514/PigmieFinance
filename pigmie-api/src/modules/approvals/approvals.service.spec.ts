@@ -1,9 +1,15 @@
+jest.mock('../../common/utils/jwks-verifier.util', () => ({
+  verifySupabaseToken: jest.fn(),
+}));
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { ApprovalRequest, Prisma, UserRole } from '@prisma/client';
+import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { ApprovalsController } from './approvals.controller';
 import { ApprovalsService } from './approvals.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -34,7 +40,12 @@ function harness() {
     status: 'pending' as ApprovalRequest['status'],
     actionCount: 0,
   };
-  const flags = { actionFails: false, statusFails: false, targetExists: true };
+  const flags = {
+    actionFails: false,
+    statusFails: false,
+    targetExists: true,
+    duplicatePending: false,
+  };
   const actor = {
     id: user.id,
     role: 'org_admin' as UserRole,
@@ -63,15 +74,25 @@ function harness() {
     staff: {
       findFirst: jest.fn().mockImplementation(() => Promise.resolve(actor)),
     },
-    collection: { findFirst: jest.fn().mockResolvedValue({ loanId: 'loan' }) },
+    collection: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ loanId: 'loan', status: 'recorded', notes: null }),
+    },
     loan: {
       findFirst: jest
         .fn()
         .mockImplementation(() =>
-          Promise.resolve(flags.targetExists ? { id: 'loan' } : null),
+          Promise.resolve(
+            flags.targetExists ? { id: 'loan', status: 'active' } : null,
+          ),
         ),
     },
-    customer: { findFirst: jest.fn().mockResolvedValue({ id: 'customer' }) },
+    customer: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ id: 'customer', isActive: true }),
+    },
     approvalRequest: {
       create: jest.fn().mockResolvedValue(request),
       count: jest.fn().mockResolvedValue(0),
@@ -82,6 +103,11 @@ function harness() {
           [Prisma.ApprovalRequestFindFirstArgs]
         >()
         .mockImplementation((args) => {
+          if (args.where?.status === 'pending' && !args.where?.id) {
+            return Promise.resolve(
+              flags.duplicatePending ? { ...request, status: 'pending' } : null,
+            );
+          }
           if (
             args.where?.submittedById &&
             args.where.submittedById !== request.submittedById
@@ -278,5 +304,102 @@ describe('Approval scope and atomic financial execution', () => {
       }),
     ).rejects.toThrow(BadRequestException);
     expect(fixture.tx.approvalRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks accountant approval submission on controller and service', async () => {
+    const postHandler = Object.getOwnPropertyDescriptor(
+      ApprovalsController.prototype,
+      'create',
+    )?.value as object;
+    const postRoles = Reflect.getMetadata(ROLES_KEY, postHandler) as string[];
+    expect(postRoles).toEqual(['org_admin', 'branch_manager', 'agent']);
+
+    const fixture = harness();
+    fixture.actor.role = 'accountant';
+    await expect(
+      fixture.service.create('org', user.id, {
+        actionType: 'reverse_collection',
+        entityType: 'collection',
+        entityId: 'collection',
+        payload: {},
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(fixture.tx.approvalRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects duplicate pending requests and invalid target statuses before creating an approval', async () => {
+    const dup = harness();
+    dup.flags.duplicatePending = true;
+    await expect(
+      dup.service.create('org', user.id, {
+        actionType: 'reverse_collection',
+        entityType: 'collection',
+        entityId: 'collection',
+        payload: {},
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(dup.tx.approvalRequest.create).not.toHaveBeenCalled();
+
+    const reversed = harness();
+    reversed.tx.collection.findFirst.mockResolvedValue({
+      loanId: 'loan',
+      status: 'reversed',
+      notes: null,
+    });
+    await expect(
+      reversed.service.create('org', user.id, {
+        actionType: 'reverse_collection',
+        entityType: 'collection',
+        entityId: 'collection',
+        payload: {},
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    const closedLoan = harness();
+    closedLoan.tx.loan.findFirst.mockResolvedValue({
+      id: 'loan',
+      status: 'closed',
+    });
+    await expect(
+      closedLoan.service.create('org', user.id, {
+        actionType: 'close_loan',
+        entityType: 'loan',
+        entityId: 'loan',
+        payload: { preClosureAmount: 100 },
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    const inactiveCustomer = harness();
+    inactiveCustomer.tx.customer.findFirst.mockResolvedValue({
+      id: 'customer',
+      isActive: false,
+    });
+    await expect(
+      inactiveCustomer.service.create('org', user.id, {
+        actionType: 'delete_customer',
+        entityType: 'customer',
+        entityId: 'customer',
+        payload: {},
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(inactiveCustomer.tx.approvalRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('enforces branch scope for branch_manager submissions', async () => {
+    const fixture = harness();
+    fixture.actor.role = 'branch_manager';
+    fixture.actor.branchId = 'branch-a';
+    await fixture.service.create('org', user.id, {
+      actionType: 'close_loan',
+      entityType: 'loan',
+      entityId: 'loan',
+      payload: { preClosureAmount: 100 },
+    });
+    const loanArgs = (
+      fixture.tx.loan.findFirst.mock.calls as [
+        { where: { customer?: { branchId?: string | null } } },
+      ][]
+    )[0]?.[0];
+    expect(loanArgs.where.customer?.branchId).toBe('branch-a');
   });
 });

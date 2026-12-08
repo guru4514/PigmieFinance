@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
+import { extractApiErrorMessage } from '@/shared/lib/utils';
 import { Card, CardContent } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
@@ -15,19 +16,12 @@ import { toast } from 'sonner';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { useTranslation } from 'react-i18next';
 import { useBranches } from '../hooks/use-branches';
+import { getBranchStaffCount, type Branch } from '../lib/branch-contract';
 import { useAuth } from '@/shared/hooks/use-auth';
 
-interface Branch {
-  id: string;
-  name: string;
-  address: string | null;
-  isActive: boolean;
-  staffCount?: number;
-}
-
 const branchSchema = z.object({
-  name: z.string().min(2, 'Name is required'),
-  address: z.string().min(5, 'Address is required'),
+  name: z.string().trim().min(2, 'Name is required'),
+  address: z.string().trim().min(5, 'Address is required'),
 });
 
 type BranchFormValues = z.infer<typeof branchSchema>;
@@ -43,7 +37,15 @@ export function BranchesPage() {
     resolver: zodResolver(branchSchema),
   });
 
-  const { data: branches = [], isLoading, isError, refetch } = useBranches({ includeInactive: user?.userType === 'staff' && user.role === 'org_admin' });
+  const {
+    data: branches = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useBranches({
+    includeInactive: user?.userType === 'staff' && user.role === 'org_admin',
+  });
 
   const createMutation = useMutation({
     mutationFn: (data: BranchFormValues) => apiClient.post('/branches', data),
@@ -52,18 +54,20 @@ export function BranchesPage() {
       toast.success('Branch created successfully');
       handleCloseDialog();
     },
-    onError: () => toast.error('Failed to create branch'),
+    onError: (err: unknown) =>
+      toast.error(extractApiErrorMessage(err, 'Failed to create branch')),
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<BranchFormValues> & { isActive?: boolean } }) => 
+    mutationFn: ({ id, data }: { id: string; data: Partial<BranchFormValues> & { isActive?: boolean } }) =>
       apiClient.patch(`/branches/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branches'] });
       toast.success('Branch updated successfully');
       handleCloseDialog();
     },
-    onError: () => toast.error('Failed to update branch'),
+    onError: (err: unknown) =>
+      toast.error(extractApiErrorMessage(err, 'Failed to update branch')),
   });
 
   const onSubmit = (data: BranchFormValues) => {
@@ -99,7 +103,7 @@ export function BranchesPage() {
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground"> {t('branches.title')} </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('branches.title')}</h1>
           <p className="text-muted-foreground">Manage your organization's branches</p>
         </div>
         <RoleGate allowedRoles={['org_admin']}>
@@ -110,16 +114,25 @@ export function BranchesPage() {
         </RoleGate>
       </div>
 
-      {isError && <p role="alert">Could not load branches. <Button variant="link" onClick={() => void refetch()}>Retry</Button></p>}
+      {isError && (
+        <p role="alert" className="text-sm text-destructive flex items-center gap-2">
+          <span>
+            Could not load branches: {extractApiErrorMessage(error, 'Request failed.')}
+          </span>
+          <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </p>
+      )}
       <Card className="glass border-border">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow className="border-border hover:bg-transparent">
-                <TableHead> {t('staff.name')} </TableHead>
-                <TableHead> {t('branches.address')} </TableHead>
+                <TableHead>{t('staff.name')}</TableHead>
+                <TableHead>{t('branches.address')}</TableHead>
                 <TableHead>Staff Count</TableHead>
-                <TableHead> {t('branches.status')} </TableHead>
+                <TableHead>{t('branches.status')}</TableHead>
                 <TableHead className="text-right">{t('loans.actions')}</TableHead>
               </TableRow>
             </TableHeader>
@@ -130,7 +143,13 @@ export function BranchesPage() {
                     Loading branches...
                   </TableCell>
                 </TableRow>
-              ) : isError ? <TableRow><TableCell colSpan={5}>Branch data is unavailable.</TableCell></TableRow> : branches.length === 0 ? (
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    Branch data is unavailable.
+                  </TableCell>
+                </TableRow>
+              ) : branches.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                     No branches found.
@@ -140,24 +159,38 @@ export function BranchesPage() {
                 branches.map((branch) => (
                   <TableRow key={branch.id} className="border-border hover:bg-muted">
                     <TableCell className="font-medium">{branch.name}</TableCell>
-                    <TableCell>{branch.address}</TableCell>
-                    <TableCell>{branch.staffCount ?? 0}</TableCell>
+                    <TableCell>{branch.address || '—'}</TableCell>
+                    <TableCell>{getBranchStaffCount(branch)}</TableCell>
                     <TableCell>
-                      <Badge variant={branch.isActive ? 'default' : 'secondary'} className={branch.isActive ? 'bg-emerald-500/10 text-emerald-500' : ''}>
+                      <Badge
+                        variant={branch.isActive ? 'default' : 'secondary'}
+                        className={branch.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : ''}
+                      >
                         {branch.isActive ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <RoleGate allowedRoles={['org_admin']}>
-                          <Button variant="ghost" size="icon" aria-label={`Edit ${branch.name}`} onClick={() => handleOpenDialog(branch)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Edit ${branch.name}`}
+                            onClick={() => handleOpenDialog(branch)}
+                          >
                             <Edit2 className="w-4 h-4 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" disabled={updateMutation.isPending} aria-label={branch.isActive ? `Deactivate ${branch.name}` : `Activate ${branch.name}`} onClick={() => toggleActive(branch)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={updateMutation.isPending}
+                            aria-label={branch.isActive ? `Deactivate ${branch.name}` : `Activate ${branch.name}`}
+                            onClick={() => toggleActive(branch)}
+                          >
                             {branch.isActive ? (
-                              <XCircle className="w-4 h-4 text-rose-400" />
+                              <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                             ) : (
-                              <CheckCircle className="w-4 h-4 text-emerald-400" />
+                              <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                             )}
                           </Button>
                         </RoleGate>
@@ -178,22 +211,28 @@ export function BranchesPage() {
           </DialogHeader>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Branch Name</label>
+              <label htmlFor="branch-name" className="text-sm font-medium">
+                Branch Name
+              </label>
               <Input
+                id="branch-name"
                 {...register('name')}
                 placeholder="e.g. Main Branch"
                 className="bg-muted/50 border-border"
               />
-              {errors.name && <p className="text-sm text-rose-500">{errors.name.message}</p>}
+              {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium"> {t('branches.address')} </label>
+              <label htmlFor="branch-address" className="text-sm font-medium">
+                {t('branches.address')}
+              </label>
               <Input
+                id="branch-address"
                 {...register('address')}
                 placeholder="Full address"
                 className="bg-muted/50 border-border"
               />
-              {errors.address && <p className="text-sm text-rose-500">{errors.address.message}</p>}
+              {errors.address && <p className="text-sm text-destructive">{errors.address.message}</p>}
             </div>
             <div className="flex justify-end gap-3 pt-4">
               <Button type="button" variant="ghost" onClick={handleCloseDialog}>

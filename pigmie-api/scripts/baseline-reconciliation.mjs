@@ -174,6 +174,12 @@ export async function reconcileBaseline(client, expected) {
       '0002_staff_totp_secret',
       '0003_align_application_schema',
       '0004_financial_query_indexes',
+      '0005_financial_contract_evidence',
+      '0006_immutable_loan_amendments',
+      '0007_financial_components',
+      '0008_browser_grant_hardening',
+      '0009_runtime_access_isolation',
+      '0010_operational_job_evidence',
     ],
   );
   for (const migration of migrations)

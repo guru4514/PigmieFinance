@@ -1,10 +1,19 @@
+const updateUserById = jest.fn();
 jest.mock('@supabase/supabase-js', () => ({
-  createClient: jest.fn(() => ({})),
+  createClient: () => ({
+    auth: { admin: { updateUserById } },
+  }),
 }));
 jest.mock('../../common/utils/jwks-verifier.util', () => ({
   verifySupabaseToken: jest.fn(),
 }));
-import { ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -130,6 +139,10 @@ describe('Customer write assignment boundaries', () => {
     countCustomers.mockResolvedValue(0);
     findLoans.mockResolvedValue([]);
     executeRaw.mockResolvedValue(1);
+    updateUserById.mockResolvedValue({
+      error: null,
+      data: { user: { id: 'auth-1' } },
+    });
   });
   it('assigns agent-created customers to the actor and their branch by default', async () => {
     await service.create(
@@ -188,6 +201,12 @@ describe('Customer write assignment boundaries', () => {
     });
   });
   it('defaults manager-created customers to their branch', async () => {
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'branch_manager',
+      isActive: true,
+      branchId: 'branch',
+    });
     await service.create(
       'org',
       { fullName: 'Sample', phone: '0000000000' },
@@ -198,6 +217,12 @@ describe('Customer write assignment boundaries', () => {
     });
   });
   it('rejects manager writes to another branch and managers without an assignment', async () => {
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'branch_manager',
+      isActive: true,
+      branchId: 'branch',
+    });
     await expect(
       service.create(
         'org',
@@ -205,6 +230,12 @@ describe('Customer write assignment boundaries', () => {
         { ...actor, role: 'branch_manager' },
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'branch_manager',
+      isActive: true,
+      branchId: null,
+    });
     await expect(
       service.create(
         'org',
@@ -215,6 +246,12 @@ describe('Customer write assignment boundaries', () => {
     expect(create).not.toHaveBeenCalled();
   });
   it('validates organization-owned branches and active agent assignments for administrators', async () => {
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
     findBranch.mockResolvedValue(null);
     await expect(
       service.create(
@@ -224,7 +261,14 @@ describe('Customer write assignment boundaries', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     findBranch.mockResolvedValue({ id: 'branch' });
-    findStaff.mockResolvedValue(null);
+    findStaff
+      .mockResolvedValueOnce({
+        id: 'agent',
+        role: 'org_admin',
+        isActive: true,
+        branchId: null,
+      })
+      .mockResolvedValueOnce(null);
     await expect(
       service.create(
         'org',
@@ -240,6 +284,12 @@ describe('Customer write assignment boundaries', () => {
     expect(create).not.toHaveBeenCalled();
   });
   it('validates all bulk rows before creating any records', async () => {
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'branch_manager',
+      isActive: true,
+      branchId: 'branch',
+    });
     await expect(
       service.bulkCreate(
         'org',
@@ -433,6 +483,12 @@ describe('Customer write assignment boundaries', () => {
       data: { dateOfBirth: new Date('1993-08-20T00:00:00.000Z') },
     });
 
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
     await service.bulkCreate(
       'org',
       {
@@ -522,6 +578,12 @@ describe('Customer write assignment boundaries', () => {
   });
 
   it('checks active branch with FOR SHARE during assignment validation', async () => {
+    findStaff.mockResolvedValueOnce({
+      id: 'agent',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
     await service.create(
       'org',
       {
@@ -607,5 +669,208 @@ describe('Customer write assignment boundaries', () => {
     ).toBe(true);
     expect(cd).not.toContain('\r');
     expect(cd).not.toContain('\n');
+  });
+
+  it('rejects blank CreateCustomerDto strings and clears empty UpdateCustomerDto fields to null', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    await expect(
+      pipe.transform(
+        { fullName: '   ', phone: '9876543210' },
+        { type: 'body', metatype: CreateCustomerDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      pipe.transform(
+        { fullName: 'Alice', phone: '   ', email: '' },
+        { type: 'body', metatype: CreateCustomerDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const updated = (await pipe.transform(
+      { email: '', dateOfBirth: '  ', address: '', isActive: true },
+      { type: 'body', metatype: UpdateCustomerDto },
+    )) as UpdateCustomerDto;
+    expect(updated.email).toBeNull();
+    expect(updated.dateOfBirth).toBeNull();
+    expect(updated.address).toBeNull();
+    expect(updated.isActive).toBe(true);
+
+    await expect(
+      pipe.transform(
+        { isActive: 'false' },
+        { type: 'body', metatype: UpdateCustomerDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('strips idProofNumberEncrypted from customer responses while keeping findOne decryption', async () => {
+    const encryptedRow = {
+      id: 'customer',
+      fullName: 'Borrower',
+      assignedAgentId: 'agent',
+      branchId: 'branch',
+      idProofNumberEncrypted: Buffer.from([1, 2, 3]),
+    };
+    const svc = new CustomersService(
+      {
+        run: <T>(
+          _org: string,
+          action: (client: Prisma.TransactionClient) => Promise<T>,
+        ) => action(tx),
+      } as TenantPrismaService,
+      {
+        decrypt: jest.fn().mockReturnValue('ABCDE1234F'),
+      } as unknown as EncryptionService,
+    );
+
+    findManyCustomers.mockResolvedValueOnce([encryptedRow]);
+    countCustomers.mockResolvedValueOnce(1);
+    const listRes = await svc.findAll('org', {}, actor);
+    expect(listRes.data[0]).not.toHaveProperty('idProofNumberEncrypted');
+
+    findCustomer.mockResolvedValueOnce(encryptedRow);
+    const detailRes = await svc.findOne(
+      'org',
+      'customer',
+      'org_admin',
+      'admin',
+    );
+    expect(detailRes).not.toHaveProperty('idProofNumberEncrypted');
+    expect(detailRes.idProofNumber).toBe('ABCDE1234F');
+
+    create.mockResolvedValueOnce(encryptedRow);
+    const createdRes = await svc.create(
+      'org',
+      { fullName: 'Borrower', phone: '9876543210' },
+      actor,
+    );
+    expect(createdRes).not.toHaveProperty('idProofNumberEncrypted');
+  });
+
+  it('enforces FOR SHARE actor validation in create and branch scope in updateKycStatus', async () => {
+    await expect(
+      service.create(
+        'org',
+        { fullName: 'Sample', phone: '9876543210', branchId: 'other-branch' },
+        { ...actor, role: 'org_admin' },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(create).not.toHaveBeenCalled();
+
+    findStaff.mockResolvedValueOnce({
+      role: 'branch_manager',
+      branchId: 'branch-a',
+    });
+    findCustomer.mockResolvedValueOnce(null);
+    await expect(
+      service.updateKycStatus('org', 'foreign-customer', 'verified', 'manager'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(findCustomer).toHaveBeenCalledWith({
+      where: {
+        id: 'foreign-customer',
+        organizationId: 'org',
+        branchId: 'branch-a',
+      },
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('guards and syncs customer email updates for portal-linked customers and clears null DOB/ID proof', async () => {
+    findCustomer.mockResolvedValue({
+      id: 'customer',
+      email: 'old@example.test',
+      authUserId: 'auth-user-1',
+      assignedAgentId: 'agent',
+      branchId: 'branch',
+    });
+
+    await expect(
+      service.update('org', 'customer', { email: 'new@example.test' }, actor),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(updateUserById).not.toHaveBeenCalled();
+
+    findStaff.mockResolvedValueOnce({
+      id: 'admin',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
+    await expect(
+      service.update(
+        'org',
+        'customer',
+        { email: null },
+        { ...actor, id: 'admin', role: 'org_admin', branchId: null },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    findStaff.mockResolvedValueOnce({
+      id: 'admin',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
+    updateUserById.mockResolvedValueOnce({
+      error: { code: 'email_exists' },
+      data: { user: null },
+    });
+    await expect(
+      service.update(
+        'org',
+        'customer',
+        { email: 'dup@example.test' },
+        { ...actor, id: 'admin', role: 'org_admin', branchId: null },
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+
+    findStaff.mockResolvedValueOnce({
+      id: 'admin',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
+    update.mockResolvedValueOnce({
+      id: 'customer',
+      email: 'updated@example.test',
+      idProofNumberEncrypted: null,
+    });
+    await service.update(
+      'org',
+      'customer',
+      { email: 'updated@example.test', dateOfBirth: null, idProofNumber: null },
+      { ...actor, id: 'admin', role: 'org_admin', branchId: null },
+    );
+    expect(updateUserById).toHaveBeenCalledWith('auth-user-1', {
+      email: 'updated@example.test',
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'customer', organizationId: 'org' },
+      data: {
+        email: 'updated@example.test',
+        dateOfBirth: null,
+        idProofNumberEncrypted: null,
+      },
+    });
+  });
+
+  it('parses QueryCustomerDto isActive="false" as boolean false with enableImplicitConversion', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const parsed = (await pipe.transform(
+      { isActive: 'false' },
+      { type: 'query', metatype: QueryCustomerDto },
+    )) as QueryCustomerDto;
+    expect(parsed.isActive).toBe(false);
   });
 });

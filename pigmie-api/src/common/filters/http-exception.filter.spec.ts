@@ -137,6 +137,48 @@ describe('HTTP exception confidentiality', () => {
     expect(JSON.stringify(result)).not.toContain('DUMMY_');
     expect(JSON.stringify(warningLog.mock.calls)).not.toContain('DUMMY_');
   });
+  it.each([
+    new Prisma.PrismaClientKnownRequestError('DUMMY_INTERNAL_DIAGNOSTIC', {
+      code: 'P2039',
+      clientVersion: 'test',
+      meta: {
+        driverAdapterError: {
+          cause: { originalCode: '23514', message: 'DUMMY_PRIVATE_METADATA' },
+        },
+      },
+    }),
+    new Prisma.PrismaClientKnownRequestError('DUMMY_INTERNAL_DIAGNOSTIC', {
+      code: 'P2010',
+      clientVersion: 'test',
+      meta: {
+        driverAdapterError: {
+          cause: { code: '23514', message: 'DUMMY_PRIVATE_METADATA' },
+        },
+      },
+    }),
+    new Prisma.PrismaClientKnownRequestError('DUMMY_INTERNAL_DIAGNOSTIC', {
+      code: 'P2004',
+      clientVersion: 'test',
+      meta: { target: ['DUMMY_PRIVATE_METADATA'] },
+    }),
+    Object.assign(new Error('DUMMY_INTERNAL_DIAGNOSTIC'), { code: '23514' }),
+  ])(
+    'maps PostgreSQL 23514 check constraint errors to 400 VALIDATION_ERROR without leaking details',
+    (error) => {
+      const result = handle(error);
+      expect(result).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid record data or constraint violation.',
+          },
+        },
+      });
+      expect(JSON.stringify(result)).not.toContain('DUMMY_');
+      expect(JSON.stringify(warningLog.mock.calls)).not.toContain('DUMMY_');
+    },
+  );
   it('omits malformed exception response values', () => {
     expect(
       JSON.stringify(

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
 import { ApprovalActionType, ApprovalRequest, Prisma } from '@prisma/client';
@@ -102,9 +103,12 @@ export class ApprovalsService {
             ? { branchId: actor.branchId }
             : {}),
         },
-        select: { id: true },
+        select: { id: true, isActive: true },
       });
       if (!customer) throw new NotFoundException('Approval target not found');
+      if (customer.isActive === false) {
+        throw new BadRequestException('Customer is already inactive');
+      }
       return;
     }
     let loanId = entityId;
@@ -115,9 +119,19 @@ export class ApprovalsService {
           organizationId,
           ...(actor.role === 'agent' ? { collectedById: actor.id } : {}),
         },
-        select: { loanId: true },
+        select: { loanId: true, status: true, notes: true },
       });
       if (!collection) throw new NotFoundException('Approval target not found');
+      if (collection.status !== 'recorded') {
+        throw new BadRequestException(
+          'Only recorded collections can be reversed',
+        );
+      }
+      if (collection.notes === 'Pre-closure payment') {
+        throw new BadRequestException(
+          'Early-closure payments cannot be reversed via regular reversal',
+        );
+      }
       loanId = collection.loanId;
     }
     await tx.$queryRaw`SELECT c.id FROM customers c JOIN loans l ON l.customer_id = c.id WHERE l.id = ${loanId}::uuid AND l.organization_id = ${organizationId}::uuid AND c.organization_id = ${organizationId}::uuid FOR SHARE OF c`;
@@ -136,9 +150,28 @@ export class ApprovalsService {
           ? { assignedAgentId: actor.id }
           : {}),
       },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!loan) throw new NotFoundException('Approval target not found');
+    if (action === 'reverse_collection' && loan.status === 'written_off') {
+      throw new BadRequestException(
+        'Cannot reverse a payment on a written-off loan',
+      );
+    }
+    if (
+      (action === 'close_loan' || action === 'restructure_loan') &&
+      loan.status !== 'active'
+    ) {
+      throw new BadRequestException('Loan must be active for this action');
+    }
+    if (
+      action === 'write_off_loan' &&
+      !['active', 'defaulted'].includes(loan.status)
+    ) {
+      throw new BadRequestException(
+        'Only active or defaulted loans can be written off',
+      );
+    }
   }
 
   private async payload<T extends object>(
@@ -163,6 +196,9 @@ export class ApprovalsService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const actor = await this.actor(tx, organizationId, staffId, true);
+      if (!['org_admin', 'branch_manager', 'agent'].includes(actor.role)) {
+        throw new ForbiddenException('Approval submission is not permitted');
+      }
       const entityType = this.entityType(dto.actionType);
       if (
         typeof dto.entityType !== 'string' ||
@@ -176,6 +212,21 @@ export class ApprovalsService {
       if (dto.actionType === 'restructure_loan')
         await this.payload(RestructureLoanDto, dto.payload);
       await this.target(tx, actor, dto.actionType, dto.entityId);
+      const duplicatePending = await tx.approvalRequest.findFirst({
+        where: {
+          organizationId,
+          actionType: dto.actionType,
+          entityType,
+          entityId: dto.entityId,
+          status: 'pending',
+        },
+        select: { id: true },
+      });
+      if (duplicatePending) {
+        throw new ConflictException(
+          'A pending approval request already exists for this record and action',
+        );
+      }
       return tx.approvalRequest.create({
         data: {
           organizationId,

@@ -18,10 +18,14 @@ import {
 } from "../lib/receipt";
 export type { ReceiptCollection } from "../lib/receipt";
 
+export type ReceiptModalCollection = ReceiptCollection & {
+  loanCode?: string | null;
+};
+
 export interface ReceiptModalProps {
   open: boolean;
   onClose: () => void;
-  collection: ReceiptCollection | null;
+  collection: ReceiptModalCollection | null;
 }
 
 export function ReceiptModal({ open, onClose, collection }: ReceiptModalProps) {
@@ -42,6 +46,10 @@ export function ReceiptModal({ open, onClose, collection }: ReceiptModalProps) {
         ? "receipt.reversedHelp"
         : "receipt.confirmedHelp",
   );
+  const loanDisplay =
+    collection.loanCode && collection.loanCode !== collection.loanId
+      ? `${collection.loanCode} (${collection.loanId})`
+      : collection.loanId;
   const rows = [
     [t("receipt.date"), receiptDate(collection.collectionDate, i18n.language)],
     [
@@ -58,7 +66,7 @@ export function ReceiptModal({ open, onClose, collection }: ReceiptModalProps) {
     ...(collection.customerPhone
       ? [[t("receipt.phone"), collection.customerPhone]]
       : []),
-    [t("receipt.loan"), collection.loanId],
+    [t("receipt.loan"), loanDisplay],
     [t("receipt.amount"), receiptMoney(collection.amount, i18n.language)],
     [
       t("receipt.method"),
@@ -101,8 +109,8 @@ export function ReceiptModal({ open, onClose, collection }: ReceiptModalProps) {
           className="border-2 border-dashed rounded-lg p-4 space-y-4"
           aria-label={title}
         >
-          <h3 className="font-bold text-lg">{title}</h3>
-          <p className="font-semibold">{explanation}</p>
+          <h3 className="hidden print:block font-bold text-lg">{title}</h3>
+          <p className="hidden print:block font-semibold">{explanation}</p>
           <dl className="space-y-3">
             {rows.map(([label, value]) => (
               <div key={label}>
@@ -111,7 +119,7 @@ export function ReceiptModal({ open, onClose, collection }: ReceiptModalProps) {
               </div>
             ))}
           </dl>
-          {!provisional && <p>{t("receipt.balanceHelp")}</p>}
+          {!provisional && <p className="text-sm text-muted-foreground">{t("receipt.balanceHelp")}</p>}
         </section>
         <DialogFooter className="flex-wrap gap-2">
           <Button

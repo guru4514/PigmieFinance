@@ -2,7 +2,12 @@ jest.mock('../../common/guards/supabase-auth.guard', () => ({
   SupabaseAuthGuard: class {},
 }));
 
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import type { Response } from 'express';
 import type {
   CustomerUser,
@@ -66,5 +71,24 @@ describe('Portal statement downloads', () => {
       controller.getLoanStatement('loan-a', staff, response),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(generateLoanStatement).not.toHaveBeenCalled();
+  });
+
+  it('applies ParseUUIDPipe to all :id route parameters', () => {
+    for (const method of [
+      'getLoanDetails',
+      'getLoanSchedule',
+      'getLoanCollections',
+      'getLoanStatement',
+    ] as const) {
+      const args = Reflect.getMetadata(
+        ROUTE_ARGS_METADATA,
+        PortalController,
+        method,
+      ) as Record<string, { pipes?: unknown[] }>;
+      const allPipes = Object.values(args).flatMap(
+        (entry) => entry.pipes ?? [],
+      );
+      expect(allPipes.some((pipe) => pipe instanceof ParseUUIDPipe)).toBe(true);
+    }
   });
 });

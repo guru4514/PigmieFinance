@@ -44,7 +44,12 @@ function harness() {
     },
     loan: {
       findFirstOrThrow: jest.fn().mockResolvedValue(loan),
-      update: jest.fn().mockResolvedValue(loan),
+      update: jest
+        .fn<
+          Promise<typeof loan>,
+          [{ data: { tenure: number; installmentAmount: Prisma.Decimal } }]
+        >()
+        .mockResolvedValue(loan),
     },
     loanSchedule: {
       findFirst: jest.fn().mockResolvedValue(row),
@@ -271,5 +276,13 @@ describe('Restructure evidence and reconciliation', () => {
     await expect(
       h.service.restructure('org', 'loan', 'admin', request),
     ).rejects.toThrow('Synthetic audit failure');
+  });
+
+  it('updates installmentAmount alongside tenure when restructuring', async () => {
+    const h = harness();
+    await h.service.restructure('org', 'loan', 'admin', request);
+    const updateArg = h.tx.loan.update.mock.calls[0][0];
+    expect(updateArg.data.tenure).toBe(2);
+    expect(updateArg.data.installmentAmount.toFixed(2)).toBe('51.00');
   });
 });

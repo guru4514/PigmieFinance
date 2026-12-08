@@ -6,7 +6,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
@@ -493,6 +493,8 @@ export class StaffService {
             url.password ||
             (url.protocol !== 'https:' &&
               !(
+                (process.env.NODE_ENV !== 'production' ||
+                  process.env.APP_ENV === 'staging') &&
                 process.env.APP_ENV !== 'production' &&
                 url.protocol === 'http:' &&
                 ['localhost', '127.0.0.1'].includes(url.hostname)
@@ -601,6 +603,14 @@ export class StaffService {
       });
       if (!staff) throw new NotFoundException('Staff not found');
 
+      await this.assertNotSoleActiveAdmin(
+        tx,
+        organizationId,
+        staff,
+        dto.role ?? staff.role,
+        dto.isActive ?? staff.isActive,
+      );
+
       if (
         dto.branchId !== undefined ||
         dto.role !== undefined ||
@@ -643,12 +653,49 @@ export class StaffService {
       });
       if (!staff) throw new NotFoundException('Staff not found');
 
+      await this.assertNotSoleActiveAdmin(
+        tx,
+        organizationId,
+        staff,
+        staff.role,
+        false,
+      );
+
       return tx.staff.update({
         select: publicStaffSelect,
         where: { id, organizationId },
         data: { isActive: false },
       });
     });
+  }
+
+  private async assertNotSoleActiveAdmin(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    staff: { id: string; role: UserRole; isActive: boolean },
+    nextRole: UserRole,
+    nextIsActive: boolean,
+  ) {
+    if (
+      staff.role === 'org_admin' &&
+      staff.isActive &&
+      (nextRole !== 'org_admin' || !nextIsActive)
+    ) {
+      await tx.$executeRaw`SELECT id FROM staff WHERE organization_id = ${organizationId}::uuid AND role = 'org_admin' AND is_active = true ORDER BY id FOR UPDATE`;
+      const otherActiveAdmins = await tx.staff.count({
+        where: {
+          organizationId,
+          role: 'org_admin',
+          isActive: true,
+          id: { not: staff.id },
+        },
+      });
+      if (otherActiveAdmins === 0) {
+        throw new BadRequestException(
+          'Cannot deactivate or demote the sole active organization administrator',
+        );
+      }
+    }
   }
 
   private async validateBranch(

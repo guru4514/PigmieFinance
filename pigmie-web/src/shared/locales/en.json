@@ -35,10 +35,8 @@
     "title": "Daily Collection",
     "visited": "Visited",
     "left": "Left",
-    "progress": "progress",
     "searchPlaceholder": "Search by name or phone...",
     "noCollections": "No collections today",
-    "noCollectionsDesc": "You don't have any collections assigned for today.",
     "noCustomersFound": "No customers found matching \"{{query}}\""
   },
   "recordCollection": {
@@ -86,18 +84,9 @@
     "startDate": "Start Date",
     "endDate": "End Date",
     "nextPayment": "Next Payment",
-    "schedule": "Schedule",
-    "collections": "Collections",
     "collectionsHistory": "Collection History",
-    "documents": "Documents",
-    "approve": "Approve",
-    "disburse": "Disburse",
     "restructure": "Restructure",
-    "newApplication": "New Loan Application",
-    "selectCustomer": "Select Customer",
-    "selectProduct": "Select Product",
-    "submit": "Submit",
-    "overview": "Overview"
+    "newApplication": "New Loan Application"
   },
   "customers": {
     "title": "Customers",
@@ -116,87 +105,57 @@
     "contact": "Contact",
     "joinDate": "Join Date",
     "notSubmittedCaps": "NOT SUBMITTED",
-    "details": "Customer Details",
     "import": "Import",
-    "upload": "Upload",
-    "uploadCsv": "Upload CSV",
-    "loans": "Loans",
     "kycStatus": "KYC Status",
-    "fullName": "Full Name",
-    "phone": "Phone"
+    "fullName": "Full Name"
   },
   "staff": {
     "title": "Staff",
-    "addStaff": "Add Staff",
     "name": "Name",
     "email": "Email",
-    "role": "Role",
-    "branch": "Branch",
-    "actions": "Actions"
+    "role": "Role"
   },
   "approvals": {
     "title": "Approvals",
     "pending": "Pending",
     "approved": "Approved",
-    "rejected": "Rejected",
-    "review": "Review"
+    "rejected": "Rejected"
   },
   "reports": {
-    "title": "Reports",
-    "overview": "Overview",
-    "overdue": "Overdue",
-    "overdueLoans": "Overdue Loans",
-    "export": "Export",
-    "collectionEfficiency": "Collection Efficiency",
-    "agentPerformance": "Agent Performance",
     "branchComparison": "Branch Comparison"
   },
   "settings": {
     "title": "Settings",
-    "save": "Save",
     "organization": "Organization",
     "organizationProfile": "Organization Profile",
-    "notifications": "Notifications",
-    "smsConfig": "SMS Config"
+    "notifications": "Notifications"
   },
   "branches": {
     "title": "Branches",
-    "addBranch": "Add Branch",
     "address": "Address",
     "status": "Status"
   },
   "deposits": {
     "title": "Cash Handovers",
     "recordDeposit": "Record Handover",
-    "verify": "Verify",
     "amount": "Amount"
   },
   "audit": {
-    "title": "Audit Logs",
-    "action": "Action",
-    "entity": "Entity",
-    "user": "User",
-    "timestamp": "Timestamp"
+    "action": "Action"
   },
   "loanProducts": {
     "title": "Loan Products",
-    "newProduct": "New Product",
-    "interestRate": "Interest Rate",
     "createProduct": "Create Loan Product"
   },
   "auth": {
-    "login": "Login",
     "signIn": "Sign In",
     "password": "Password",
     "email": "Email",
     "forgotPassword": "Forgot Password",
-    "signInGoogle": "Sign in with Google",
-    "createAccount": "Create Account",
     "orgName": "Organization Name"
   },
   "emi": {
     "title": "EMI Calculator",
-    "monthlyEmi": "Monthly EMI",
     "totalInterest": "Total Interest",
     "totalPayable": "Total Payable"
   },
@@ -217,7 +176,6 @@
     "management": "Management",
     "insights": "Insights",
     "system": "System",
-    "emiCalculator": "EMI Calculator",
     "cashDeposits": "Cash Handovers",
     "staff": "Staff",
     "branches": "Branches",
@@ -256,12 +214,9 @@
     "locationFailed": "Location could not be captured. You can continue without it.",
     "locationOk": "Location captured",
     "photoOk": "Photo selected",
-    "saveFailed": "Could not save. Reconnect and check saved payments before retrying.",
     "pending": "Saved on this device; pending confirmation. Do not record this payment again.",
     "confirmed": "Payment confirmed by the server.",
-    "alreadySaved": "A payment for this loan is already saved. Synchronize its payment and evidence before recording another.",
     "savedReceipt": "View saved acknowledgement",
-    "dueAmount": "Use due amount",
     "photo": "Optional photo",
     "location": "Capture optional location"
   }

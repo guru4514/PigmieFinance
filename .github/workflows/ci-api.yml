@@ -58,8 +58,8 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Runtime package safeguards
-        run: node --test scripts/verify-runtime-package.test.mjs
+      - name: Script and runtime package safeguards
+        run: node --test scripts/*.test.mjs
 
       - name: Verify clean production installation and runtime package
         run: npm run verify:production-install

@@ -12,16 +12,14 @@ import {
 import { resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { chromiumLaunchArgs, findChromiumExecutable } from "./find-chromium.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const recovery = resolve(root, "../.recovery");
 mkdirSync(recovery, { recursive: true });
 const profile = resolve(recovery, `cash-browser-${randomUUID()}`);
 mkdirSync(profile);
-const chrome = [
-  "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-].find(existsSync);
+const chrome = findChromiumExecutable();
 assert.ok(chrome, "Desktop Chromium is required");
 const origin = "http://127.0.0.1:4185";
 const staffId = "00000000-0000-4000-8000-000000000001";
@@ -200,15 +198,7 @@ try {
   });
   browser = spawn(
     chrome,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--disable-background-networking",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ],
+    chromiumLaunchArgs(profile),
     { stdio: "ignore", windowsHide: true },
   );
   const activePort = resolve(profile, "DevToolsActivePort");

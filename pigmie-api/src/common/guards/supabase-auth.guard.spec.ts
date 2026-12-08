@@ -276,4 +276,44 @@ describe('Authenticated account resolution', () => {
     );
     expect(request.user).toBeUndefined();
   });
+  it('denies staff belonging to a deactivated organization without customer fallback', async () => {
+    staff.mockResolvedValue({
+      id: 'staff',
+      organizationId: 'org',
+      role: 'org_admin',
+      branchId: null,
+      isActive: true,
+      organization: { isActive: false },
+    });
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      'Organization is disabled',
+    );
+    const staffCall = (
+      staff.mock.calls as [{ select: Record<string, unknown> }][]
+    )[0]?.[0];
+    expect(staffCall.select.organization).toEqual({
+      select: { isActive: true },
+    });
+    expect(customer).not.toHaveBeenCalled();
+    expect(request.user).toBeUndefined();
+  });
+  it('denies portal customers belonging to a deactivated organization', async () => {
+    customer.mockResolvedValue({
+      id: 'customer',
+      organizationId: 'org',
+      isActive: true,
+      portalAccessEnabled: true,
+      organization: { isActive: false },
+    });
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      'Organization is disabled',
+    );
+    const customerCall = (
+      customer.mock.calls as [{ select: Record<string, unknown> }][]
+    )[0]?.[0];
+    expect(customerCall.select.organization).toEqual({
+      select: { isActive: true },
+    });
+    expect(request.user).toBeUndefined();
+  });
 });

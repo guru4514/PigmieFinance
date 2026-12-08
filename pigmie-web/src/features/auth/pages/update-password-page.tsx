@@ -16,7 +16,7 @@ import {
 } from "../../../shared/lib/mfa";
 import { useAuth } from "../../../shared/hooks/use-auth";
 import {
-  resolvePasswordUpdateDestination,
+  resolvePostPasswordUpdateNavigation,
   resolveUpdatePasswordError,
   validateNewPassword,
 } from "../lib/update-password-contract";
@@ -33,7 +33,9 @@ export function UpdatePasswordPage() {
   const [factors, setFactors] = useState<TotpFactors>([]);
   const [factorId, setFactorId] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  const { user } = useAuth();
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
+  const [resolvingProfile, setResolvingProfile] = useState(false);
+  const { user, isLoading: authLoading, retryProfile } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -77,6 +79,17 @@ export function UpdatePasswordPage() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    const destination = resolvePostPasswordUpdateNavigation({
+      passwordUpdated,
+      authLoading: authLoading || resolvingProfile,
+      userType: user?.userType,
+    });
+    if (destination) {
+      navigate(destination);
+    }
+  }, [passwordUpdated, authLoading, resolvingProfile, user?.userType, navigate]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,7 +146,15 @@ export function UpdatePasswordPage() {
         }
         setError(resolution.message);
       } else {
-        navigate(resolvePasswordUpdateDestination(user?.userType));
+        setPasswordUpdated(true);
+        if (!user) {
+          setResolvingProfile(true);
+          try {
+            await retryProfile();
+          } finally {
+            setResolvingProfile(false);
+          }
+        }
       }
     } catch (caught: unknown) {
       if (caught instanceof Error && caught.message) {
@@ -193,7 +214,7 @@ export function UpdatePasswordPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
-                disabled={!ready || checking || loading}
+                disabled={!ready || checking || loading || passwordUpdated}
                 className="bg-muted border-border"
               />
               <p className="text-xs text-muted-foreground">
@@ -208,7 +229,7 @@ export function UpdatePasswordPage() {
                     <select
                       className="mt-1 block w-full rounded-md border border-border bg-background p-2 text-sm text-foreground"
                       value={factorId}
-                      disabled={loading}
+                      disabled={loading || passwordUpdated}
                       onChange={(e) => {
                         setFactorId(e.target.value);
                         setTotpCode("");
@@ -235,7 +256,7 @@ export function UpdatePasswordPage() {
                   placeholder="6-digit code"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
-                  disabled={loading}
+                  disabled={loading || passwordUpdated}
                   required
                   className="bg-muted border-border"
                 />
@@ -243,10 +264,14 @@ export function UpdatePasswordPage() {
             )}
             <Button
               type="submit"
-              className="w-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-foreground border-0"
-              disabled={loading || checking || !ready}
+              className="w-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white border-0"
+              disabled={loading || checking || !ready || passwordUpdated}
             >
-              {loading ? "Updating..." : "Update Password"}
+              {passwordUpdated
+                ? "Redirecting..."
+                : loading
+                  ? "Updating..."
+                  : "Update Password"}
             </Button>
           </form>
         </CardContent>

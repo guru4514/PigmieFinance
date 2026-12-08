@@ -6,10 +6,9 @@ import {
   Settings, UserCog, LogOut, X, ShieldAlert,
   ClipboardCheck, GitBranch, Wallet, Package, Search 
 } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
+import { cn, signOutWithPushCleanup } from '@/shared/lib/utils';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { useUIStore } from '@/shared/stores/app-store';
-import { supabase } from '@/shared/lib/supabase';
 import { StaffRole } from '@/shared/types';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
@@ -70,7 +69,6 @@ const navGroups: NavGroup[] = [
 
 export function Sidebar() {
   const { t } = useTranslation();
-  useTranslation('common');
   const { user } = useAuth();
   const { sidebarOpen, setSidebarOpen } = useUIStore();
   const navigate = useNavigate();
@@ -79,7 +77,7 @@ export function Sidebar() {
   const userRole = user?.userType === 'staff' ? user.role : null;
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
   };
 
   const { data: pendingApprovals } = useQuery({
@@ -136,6 +134,7 @@ export function Sidebar() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
+              aria-label="Search navigation or customers"
               placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -147,10 +146,16 @@ export function Sidebar() {
 
         <div className="flex-1 overflow-y-auto py-4 space-y-6">
           {navGroups.map((group) => {
-            const groupItems = group.items.filter(
-              item => userRole && item.roles.includes(userRole) && 
-              item.title.toLowerCase().includes(searchQuery.toLowerCase())
-            );
+            const normalizedQuery = searchQuery.trim().toLowerCase();
+            const groupItems = group.items.filter((item) => {
+              if (!userRole || !item.roles.includes(userRole)) return false;
+              if (!normalizedQuery) return true;
+              const translatedLabel = (t(item.translationKey) || item.title).toLowerCase();
+              return (
+                item.title.toLowerCase().includes(normalizedQuery) ||
+                translatedLabel.includes(normalizedQuery)
+              );
+            });
 
             if (groupItems.length === 0) return null;
 
@@ -177,7 +182,7 @@ export function Sidebar() {
                         {t(item.translationKey) || item.title}
                       </div>
                       {item.title === 'Approvals' && pendingApprovals > 0 && (
-                        <span className="bg-red-500 text-foreground text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                           {pendingApprovals}
                         </span>
                       )}

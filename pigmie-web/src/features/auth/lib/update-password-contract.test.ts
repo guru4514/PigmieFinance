@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   resolvePasswordUpdateDestination,
+  resolvePostPasswordUpdateNavigation,
   resolveUpdatePasswordError,
   validateNewPassword,
 } from './update-password-contract';
@@ -54,5 +55,31 @@ describe('update-password contract helpers', () => {
     expect(resolvePasswordUpdateDestination('staff')).toBe('/app/dashboard');
     expect(resolvePasswordUpdateDestination('customer')).toBe('/portal/dashboard');
     expect(resolvePasswordUpdateDestination(undefined)).toBe('/login');
+  });
+
+  it('waits for /auth/me resolution before falling back to /login', () => {
+    expect(
+      resolvePostPasswordUpdateNavigation({
+        passwordUpdated: true,
+        authLoading: true,
+        userType: undefined,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolvePostPasswordUpdateNavigation({
+        passwordUpdated: true,
+        authLoading: false,
+        userType: 'staff',
+      }),
+    ).toBe('/app/dashboard');
+
+    expect(
+      resolvePostPasswordUpdateNavigation({
+        passwordUpdated: true,
+        authLoading: false,
+        userType: undefined,
+      }),
+    ).toBe('/login');
   });
 });

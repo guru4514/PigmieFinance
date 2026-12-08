@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
+import { chromiumLaunchArgs, findChromiumExecutable } from "./find-chromium.mjs";
 
 /** Local headless test harness, always isolated and supplied dummy browser settings. */
 export async function syntheticBrowser(root, prefix, port, respond) {
@@ -134,23 +135,12 @@ export async function syntheticBrowser(root, prefix, port, respond) {
         return false;
       }
     });
-    const executable = [
-      "C:/Program Files/Google/Chrome/Application/chrome.exe",
-      "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-    ].find(existsSync);
+    const executable = findChromiumExecutable();
     assert.ok(executable, "Desktop Chromium required");
     startupPhase = "Chromium startup";
     browser = spawn(
       executable,
-      [
-        "--headless=new",
-        "--disable-gpu",
-        "--no-first-run",
-        "--disable-background-networking",
-        "--remote-debugging-port=0",
-        `--user-data-dir=${profile}`,
-        "about:blank",
-      ],
+      chromiumLaunchArgs(profile),
       { stdio: "ignore", windowsHide: true },
     );
     const active = resolve(profile, "DevToolsActivePort");

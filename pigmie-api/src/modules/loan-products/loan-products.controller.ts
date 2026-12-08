@@ -5,6 +5,7 @@ import {
   Body,
   Patch,
   Param,
+  ParseUUIDPipe,
   Delete,
   UseGuards,
   Query,
@@ -54,7 +55,7 @@ export class LoanProductsController {
   @Get(':id')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async findOne(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff') throw new ForbiddenException();
@@ -65,7 +66,7 @@ export class LoanProductsController {
   @Roles('org_admin')
   @AuditAction('loan_product.update')
   async update(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() updateLoanProductDto: UpdateLoanProductDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -82,7 +83,7 @@ export class LoanProductsController {
   @Roles('org_admin')
   @AuditAction('loan_product.delete')
   async remove(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     if (user.type !== 'staff') throw new ForbiddenException();

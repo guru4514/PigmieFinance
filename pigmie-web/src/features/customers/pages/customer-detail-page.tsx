@@ -11,6 +11,7 @@ import { ArrowLeft, User, FileText, CreditCard, Mail, Phone, Calendar, MapPin, D
 import { CustomerDocuments } from '../components/customer-documents';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { apiClient } from '@/shared/lib/api-client';
+import { extractApiErrorMessage } from '@/shared/lib/utils';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { SmsDialog } from '../components/sms-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
@@ -46,12 +47,13 @@ export const CustomerDetailPage = () => {
   const updateKycMutation = useMutation({
     mutationFn: (status: string) => apiClient.customers.updateKycStatus(id!, status),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['customers', id] });
       toast.success('KYC Status updated successfully');
     },
-    onError: () => {
-      toast.error('Failed to update KYC Status');
-    }
+    onError: (err: unknown) => {
+      toast.error(extractApiErrorMessage(err, 'Failed to update KYC Status'));
+    },
   });
 
   React.useEffect(() => {
@@ -111,16 +113,16 @@ export const CustomerDetailPage = () => {
               <span className="truncate">{customer.fullName}</span>
               <Badge 
                 variant={customer.isActive ? 'default' : 'secondary'}
-                className={customer.isActive ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
+                className={customer.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
               >
                 {customer.isActive ? 'Active' : 'Inactive'}
               </Badge>
               <Badge 
                 variant="outline"
                 className={`whitespace-nowrap ${
-                  customer.kycStatus === 'verified' ? 'border-emerald-500 text-emerald-500' :
-                  customer.kycStatus === 'rejected' ? 'border-red-500 text-red-500' :
-                  customer.kycStatus === 'submitted' ? 'border-amber-500 text-amber-500' :
+                  customer.kycStatus === 'verified' ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400' :
+                  customer.kycStatus === 'rejected' ? 'border-red-500 text-red-700 dark:text-red-400' :
+                  customer.kycStatus === 'submitted' ? 'border-amber-500 text-amber-700 dark:text-amber-400' :
                   'border-border text-muted-foreground'
                 }`}
               >
@@ -245,7 +247,7 @@ export const CustomerDetailPage = () => {
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-muted-foreground">Credit Score</span>
-                    <span className="text-emerald-400 font-medium">N/A</span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">N/A</span>
                   </div>
                 </div>
               </CardContent>
@@ -261,6 +263,7 @@ export const CustomerDetailPage = () => {
                     <p className="text-muted-foreground text-sm">Update the customer's KYC verification status.</p>
                     <div className="flex gap-2">
                       <select 
+                        aria-label="KYC status"
                         className="flex-1 bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm"
                         value={kycStatusInput}
                         onChange={(e) => setKycStatusInput(e.target.value)}

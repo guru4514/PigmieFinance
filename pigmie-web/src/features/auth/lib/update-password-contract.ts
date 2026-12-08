@@ -96,3 +96,18 @@ export function resolvePasswordUpdateDestination(
   if (userType === 'staff') return '/app/dashboard';
   return '/login';
 }
+
+/**
+ * Returns the destination route once `/auth/me` has resolved, or `null` while
+ * auth/profile resolution is still in flight so we never prematurely redirect to `/login`.
+ */
+export function resolvePostPasswordUpdateNavigation(input: {
+  passwordUpdated: boolean;
+  authLoading: boolean;
+  userType?: 'staff' | 'customer' | 'unprovisioned';
+}): string | null {
+  if (!input.passwordUpdated || input.authLoading) {
+    return null;
+  }
+  return resolvePasswordUpdateDestination(input.userType);
+}
