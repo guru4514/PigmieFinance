@@ -16,6 +16,7 @@ import { SmsDialog } from '../components/sms-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 export const CustomerDetailPage = () => {
   const { t } = useTranslation();
@@ -45,10 +46,10 @@ export const CustomerDetailPage = () => {
     mutationFn: (status: string) => apiClient.customers.updateKycStatus(id!, status),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customers', id] });
-      alert('KYC Status updated successfully');
+      toast.success('KYC Status updated successfully');
     },
     onError: () => {
-      alert('Failed to update KYC Status');
+      toast.error('Failed to update KYC Status');
     }
   });
 
@@ -73,7 +74,7 @@ export const CustomerDetailPage = () => {
       window.URL.revokeObjectURL(url);
     } catch {
       console.error('Failed to download passbook.');
-      alert('Failed to download passbook. Please try again.');
+      toast.error('Failed to download passbook. Please try again.');
     } finally {
       setIsDownloading(false);
     }
@@ -105,10 +106,10 @@ export const CustomerDetailPage = () => {
           <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
             {customer.fullName}
             <Badge 
-              variant="default"
-              className={customer.isActive === 'active' ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
+              variant={customer.isActive ? 'default' : 'secondary'}
+              className={customer.isActive ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
             >
-              {customer.isActive}
+              {customer.isActive ? 'Active' : 'Inactive'}
             </Badge>
             <Badge 
               variant="outline"
@@ -307,7 +308,7 @@ export const CustomerDetailPage = () => {
                     <TableBody>
                       {loans.map((loan: any) => (
                         <TableRow key={loan.id} className="border-border">
-                          <TableCell className="font-medium text-foreground">{loan.id.split('-')[0]}</TableCell>
+                          <TableCell className="font-medium text-foreground">{loan.loanCode || loan.id.split('-')[0]}</TableCell>
                           <TableCell className="text-right text-foreground">{formatCurrency(loan.principalAmount)}</TableCell>
                           <TableCell className="text-right font-medium text-foreground">{formatCurrency(loan.outstandingBalance)}</TableCell>
                           <TableCell>

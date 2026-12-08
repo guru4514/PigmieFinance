@@ -12,7 +12,8 @@ import { useTranslation } from 'react-i18next';
 export function DashboardPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const isAgent = (user as any)?.role === 'agent';
+  const isOrgAdmin = user?.userType === 'staff' && user.role === 'org_admin';
+  const isAgent = user?.userType === 'staff' && user.role === 'agent';
   const { data: summaryRes, isLoading, isError: summaryFailed, refetch: retrySummary } = useQuery({
     queryKey: ['reports', 'dashboard-summary'],
     queryFn: () => apiClient.get('/reports/dashboard-summary').then(res => res.data),
@@ -25,6 +26,7 @@ export function DashboardPage() {
   const { data: activityRes } = useQuery({
     queryKey: ['dashboard', 'recent-activity'],
     queryFn: () => apiClient.get('/audit-logs?limit=5').then(res => res.data).catch(() => []),
+    enabled: isOrgAdmin,
   });
   const activities = activityRes?.data || activityRes || [];
 
@@ -114,7 +116,7 @@ export function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
+        <div className={isOrgAdmin ? 'lg:col-span-2 space-y-4' : 'lg:col-span-3 space-y-4'}>
           <h3 className="text-lg font-medium text-foreground">{t('dashboard.todaysDueCollections')}</h3>
           <Table>
             <TableHeader>
@@ -165,26 +167,28 @@ export function DashboardPage() {
           </Table>
         </div>
         
-        <div className="space-y-4">
-          <h3 className="text-lg font-medium text-foreground">{t('dashboard.recentActivity')}</h3>
-          {activities.length > 0 ? (
-            <div className="space-y-3">
-              {activities.map((activity: any) => (
-                <div key={activity.id} className="glass rounded-xl p-3 flex flex-col gap-1 border border-border bg-card">
-                  <div className="flex justify-between items-start">
-                    <span className="text-sm font-medium text-foreground">{activity.action}</span>
-                    <span className="text-xs text-muted-foreground">{new Date(activity.createdAt).toLocaleDateString()}</span>
+        {isOrgAdmin && (
+          <div className="space-y-4">
+            <h3 className="text-lg font-medium text-foreground">{t('dashboard.recentActivity')}</h3>
+            {activities.length > 0 ? (
+              <div className="space-y-3">
+                {activities.map((activity: any) => (
+                  <div key={activity.id} className="glass rounded-xl p-3 flex flex-col gap-1 border border-border bg-card">
+                    <div className="flex justify-between items-start">
+                      <span className="text-sm font-medium text-foreground">{activity.action}</span>
+                      <span className="text-xs text-muted-foreground">{new Date(activity.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {activity.entityType}</span>
                   </div>
-                  <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {activity.entityType}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="glass rounded-xl p-4 text-center text-muted-foreground py-8">
-              {t('dashboard.noRecentActivity')}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            ) : (
+              <div className="glass rounded-xl p-4 text-center text-muted-foreground py-8">
+                {t('dashboard.noRecentActivity')}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

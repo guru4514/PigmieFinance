@@ -1,4 +1,12 @@
-# Release checkpoint — updated 2026-10-16
+# Release checkpoint — updated 2026-12-08
+
+## Contract repairs & safe CSV export round-trip — 8 December 2026
+
+Building on **6a132ea** and the local spec/plan commit **4933fe2**, this increment repairs verified API/Web contract mismatches and adds Backlog 16's safe `org_admin`-only CSV round-trip exports (`customers` and `loans`) inside a single `RepeatableRead` transaction snapshot with CSV formula neutralization and no secret/credential leakage. Client-side `localStorage` SMS/notification secret/toggle persistence and fake `₹0` loan receipt sharing were removed, non-admin `/audit-logs` dashboard polling was gated by role, sidebar/mobile navigation matches route guards, and search/pagination/detail contracts across `customers`, `loans`, `loan-products`, and `portal` align with backend DTOs and responses.
+
+Passed: **58 backend test suites / 698 tests**, **1 E2E HTTP suite / 16 tests** (executed outside sandbox to permit loopback HTTP sockets), backend ESLint, `tsc --noEmit`, `nest build`, and `verify:runtime-package` (outside sandbox for `npm pack`); **23 web test files / 170 tests**, web `tsc --noEmit`, `vite build`, and `oxlint` (0 errors, 3 pre-existing warnings in `button.tsx`, `badge.tsx`, `utils.ts`). `check-secrets.mjs` scanned 621 files with 0 blocked. Staging web Vite serves on port `5174`, while staging API (`port 3001`) remains gated on resuming the paused staging Supabase project (`sjelnxrlkrvwjcgqbvre.supabase.co`, SQLSTATE `XX000`); no live staging DB browser walkthrough or remote push occurred.
+
+Schema (`0001–0010`), migration `0006` provenance, `contact-import.*`, offline queue/workspace modules, Backlog 17 (R2/offsite backups), Backlog 23/24, and financial opening migration (Backlog 16 partial) remain unchanged/gated.
 
 ## Reviewed contact import core — 16 October 2026
 

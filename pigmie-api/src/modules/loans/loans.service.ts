@@ -257,6 +257,23 @@ export class LoansService {
         where.assignedAgentId = query.agentId;
       }
 
+      const searchTerm = query.search?.trim();
+      if (searchTerm) {
+        where.AND = [
+          {
+            OR: [
+              { loanCode: { contains: searchTerm, mode: 'insensitive' } },
+              {
+                customer: {
+                  fullName: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              { customer: { phone: { contains: searchTerm } } },
+            ],
+          },
+        ];
+      }
+
       const [data, total] = await Promise.all([
         tx.loan.findMany({
           where,

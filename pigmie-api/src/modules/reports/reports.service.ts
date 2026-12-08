@@ -281,26 +281,37 @@ export class ReportsService {
       organizationId,
       async (tx) => {
         const staff = await this.resolveStaff(tx, organizationId, user);
-        const today = businessDate();
-        const balances = await tx.loan.findMany({
-          where: {
-            organizationId,
-            status: { in: ['active', 'defaulted'] },
-            ...(staff.role === 'agent' ? { assignedAgentId: staff.id } : {}),
-            ...(staff.role === 'branch_manager'
-              ? { customer: { branchId: staff.branchId } }
-              : {}),
-          },
-          select: { outstandingBalance: true },
-        });
-        this.sumMoney(balances.map((loan) => loan.outstandingBalance));
-        const result = await tx.$queryRaw<
-          {
-            par_1: Prisma.Decimal | null;
-            par_30: Prisma.Decimal | null;
-            par_90: Prisma.Decimal | null;
-          }[]
-        >`
+        return this.computePortfolioAtRisk(tx, organizationId, staff);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private async computePortfolioAtRisk(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    staff: StaffUser,
+  ) {
+    const today = businessDate();
+    const balances = await tx.loan.findMany({
+      where: {
+        organizationId,
+        status: { in: ['active', 'defaulted'] },
+        ...(staff.role === 'agent' ? { assignedAgentId: staff.id } : {}),
+        ...(staff.role === 'branch_manager'
+          ? { customer: { branchId: staff.branchId } }
+          : {}),
+      },
+      select: { outstandingBalance: true },
+    });
+    this.sumMoney(balances.map((loan) => loan.outstandingBalance));
+    const result = await tx.$queryRaw<
+      {
+        par_1: Prisma.Decimal | null;
+        par_30: Prisma.Decimal | null;
+        par_90: Prisma.Decimal | null;
+      }[]
+    >`
         select
           sum(case when overdue_days > 1 then l.outstanding_balance else 0 end) / nullif(sum(l.outstanding_balance), 0) as par_1,
           sum(case when overdue_days > 30 then l.outstanding_balance else 0 end) / nullif(sum(l.outstanding_balance), 0) as par_30,
@@ -317,14 +328,11 @@ export class ReportsService {
         ${staff.role === 'agent' ? Prisma.sql`and l.assigned_agent_id = ${staff.id}::uuid` : Prisma.empty}
       `;
 
-        return {
-          par_1: this.riskFraction(result[0]?.par_1),
-          par_30: this.riskFraction(result[0]?.par_30),
-          par_90: this.riskFraction(result[0]?.par_90),
-        };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    return {
+      par_1: this.riskFraction(result[0]?.par_1),
+      par_30: this.riskFraction(result[0]?.par_30),
+      par_90: this.riskFraction(result[0]?.par_90),
+    };
   }
 
   async getCollectionEfficiency(
@@ -334,29 +342,39 @@ export class ReportsService {
   ) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const user = await this.resolveStaff(tx, organizationId, caller);
-      this.requireManagementReport(user);
-      if (query.groupBy && query.groupBy !== 'agent')
-        throw new BadRequestException('Only agent grouping is supported');
-      const today = businessDate();
-      const parseDate = (value: string | undefined) => {
-        if (!value) return undefined;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
-          throw new BadRequestException('Report dates must use YYYY-MM-DD');
-        const date = new Date(`${value}T00:00:00.000Z`);
-        if (
-          !Number.isFinite(date.getTime()) ||
-          date.toISOString().slice(0, 10) !== value
-        )
-          throw new BadRequestException('Invalid report date');
-        return date;
-      };
-      const dateFrom = parseDate(query.dateFrom);
-      const requestedDateTo = parseDate(query.dateTo);
-      const dateTo =
-        requestedDateTo && requestedDateTo < today ? requestedDateTo : today;
-      if (dateFrom && dateFrom > dateTo)
-        throw new BadRequestException('Report date range is unavailable');
-      const result = await tx.$queryRaw<Record<string, unknown>[]>`
+      return this.computeCollectionEfficiency(tx, organizationId, query, user);
+    });
+  }
+
+  private async computeCollectionEfficiency(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    query: CollectionEfficiencyQueryDto,
+    user: StaffUser,
+  ) {
+    this.requireManagementReport(user);
+    if (query.groupBy && query.groupBy !== 'agent')
+      throw new BadRequestException('Only agent grouping is supported');
+    const today = businessDate();
+    const parseDate = (value: string | undefined) => {
+      if (!value) return undefined;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+        throw new BadRequestException('Report dates must use YYYY-MM-DD');
+      const date = new Date(`${value}T00:00:00.000Z`);
+      if (
+        !Number.isFinite(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+      )
+        throw new BadRequestException('Invalid report date');
+      return date;
+    };
+    const dateFrom = parseDate(query.dateFrom);
+    const requestedDateTo = parseDate(query.dateTo);
+    const dateTo =
+      requestedDateTo && requestedDateTo < today ? requestedDateTo : today;
+    if (dateFrom && dateFrom > dateTo)
+      throw new BadRequestException('Report date range is unavailable');
+    const result = await tx.$queryRaw<Record<string, unknown>[]>`
         SELECT
           s.id as staff_id,
           s.full_name as agent_name,
@@ -383,16 +401,24 @@ export class ReportsService {
           ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "loans" l JOIN "customers" c ON c.id = l.customer_id AND c.organization_id = l.organization_id WHERE l.assigned_agent_id = s.id AND l.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid)` : Prisma.empty}
         ORDER BY efficiency_percent DESC
       `;
-      return { data: result };
-    });
+    return { data: result };
   }
 
   async getAgentPerformance(organizationId: string, caller: AuthenticatedUser) {
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const user = await this.resolveStaff(tx, organizationId, caller);
-      this.requireManagementReport(user);
-      const today = businessDate();
-      const result = await tx.$queryRaw<Record<string, unknown>[]>`
+      return this.computeAgentPerformance(tx, organizationId, user);
+    });
+  }
+
+  private async computeAgentPerformance(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    user: StaffUser,
+  ) {
+    this.requireManagementReport(user);
+    const today = businessDate();
+    const result = await tx.$queryRaw<Record<string, unknown>[]>`
         SELECT
           s.id as staff_id,
           s.full_name as agent_name,
@@ -423,8 +449,7 @@ export class ReportsService {
           ${user.role === 'branch_manager' && user.branchId ? Prisma.sql`AND (EXISTS (SELECT 1 FROM "customers" c WHERE c.assigned_agent_id = s.id AND c.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid) OR EXISTS (SELECT 1 FROM "collections" col JOIN "customers" c ON c.id = col.customer_id AND c.organization_id = col.organization_id WHERE col.collected_by = s.id AND col.organization_id = ${organizationId}::uuid AND c.branch_id = ${user.branchId}::uuid AND col.status IN ('recorded', 'verified') AND col.collection_date <= ${today}::date))` : Prisma.empty}
         ORDER BY total_collected DESC
       `;
-      return { data: result };
-    });
+    return { data: result };
   }
 
   async exportData(
@@ -432,50 +457,63 @@ export class ReportsService {
     type: string,
     user: AuthenticatedUser,
   ): Promise<string> {
-    return this.tenantPrisma.runAtomic(organizationId, async (tx) => {
-      if (user.type !== 'staff' || user.organizationId !== organizationId)
-        throw new ForbiddenException();
-      const actor = await this.resolveStaff(tx, organizationId, user);
-      if (actor.role !== 'org_admin') throw new ForbiddenException();
-      if (type === 'par') {
-        const result = await this.getPortfolioAtRisk(organizationId, actor);
-        return this.csv(
-          ['overdueDays', 'portfolioAtRiskPercent'],
-          [
-            [1, result.par_1 * 100],
-            [30, result.par_30 * 100],
-            [90, result.par_90 * 100],
-          ],
-        );
-      }
-      if (type === 'efficiency' || type === 'agents') {
-        const { data } =
-          type === 'efficiency'
-            ? await this.getCollectionEfficiency(organizationId, {}, actor)
-            : await this.getAgentPerformance(organizationId, actor);
-        const fields =
-          type === 'efficiency'
-            ? [
-                'staff_id',
-                'agent_name',
-                'total_due',
-                'total_collected',
-                'efficiency_percent',
-              ]
-            : [
-                'staff_id',
-                'agent_name',
-                'collections_made',
-                'total_collected',
-                'customers_assigned',
-              ];
-        return this.csv(
-          fields,
-          data.map((row) => fields.map((field) => row[field])),
-        );
-      }
-      return this.exportRecords(tx, organizationId, type);
-    });
+    return this.tenantPrisma.run(
+      organizationId,
+      async (tx) => {
+        if (user.type !== 'staff' || user.organizationId !== organizationId)
+          throw new ForbiddenException();
+        const actor = await this.resolveStaff(tx, organizationId, user);
+        if (actor.role !== 'org_admin') throw new ForbiddenException();
+        if (type === 'par') {
+          const result = await this.computePortfolioAtRisk(
+            tx,
+            organizationId,
+            actor,
+          );
+          return this.csv(
+            ['overdueDays', 'portfolioAtRiskPercent'],
+            [
+              [1, result.par_1 * 100],
+              [30, result.par_30 * 100],
+              [90, result.par_90 * 100],
+            ],
+          );
+        }
+        if (type === 'efficiency' || type === 'agents') {
+          const { data } =
+            type === 'efficiency'
+              ? await this.computeCollectionEfficiency(
+                  tx,
+                  organizationId,
+                  {},
+                  actor,
+                )
+              : await this.computeAgentPerformance(tx, organizationId, actor);
+          const fields =
+            type === 'efficiency'
+              ? [
+                  'staff_id',
+                  'agent_name',
+                  'total_due',
+                  'total_collected',
+                  'efficiency_percent',
+                ]
+              : [
+                  'staff_id',
+                  'agent_name',
+                  'collections_made',
+                  'total_collected',
+                  'customers_assigned',
+                ];
+          return this.csv(
+            fields,
+            data.map((row) => fields.map((field) => row[field])),
+          );
+        }
+        return this.exportRecords(tx, organizationId, type);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   private csv(headers: string[], rows: unknown[][]): string {
@@ -507,32 +545,109 @@ export class ReportsService {
     if (type === 'customers') {
       const data = await tx.customer.findMany({
         where: { organizationId },
-        select: { id: true, fullName: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          customerCode: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          address: true,
+          branchId: true,
+          assignedAgentId: true,
+          kycStatus: true,
+          isActive: true,
+        },
       });
-      if (!data.length) return 'id,fullName\n';
-      return (
-        `id,fullName\n` +
-        data
-          .map(
-            (c) =>
-              `${this.sanitizeCsvField(c.id)},${this.sanitizeCsvField(c.fullName)}`,
-          )
-          .join('\n')
+      return this.csv(
+        [
+          'id',
+          'customerCode',
+          'fullName',
+          'phone',
+          'email',
+          'address',
+          'branchId',
+          'assignedAgentId',
+          'kycStatus',
+          'isActive',
+        ],
+        data.map((row) => [
+          row.id,
+          row.customerCode,
+          row.fullName,
+          row.phone,
+          row.email,
+          row.address,
+          row.branchId,
+          row.assignedAgentId,
+          row.kycStatus,
+          row.isActive,
+        ]),
       );
-    } else if (type === 'loans') {
+    }
+    if (type === 'loans') {
       const data = await tx.loan.findMany({
         where: { organizationId },
-        select: { id: true, principalAmount: true, status: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          loanCode: true,
+          customerId: true,
+          loanProductId: true,
+          principalAmount: true,
+          interestType: true,
+          interestRateAnnual: true,
+          collectionFrequency: true,
+          tenure: true,
+          totalPayable: true,
+          totalCollected: true,
+          outstandingBalance: true,
+          status: true,
+          startDate: true,
+          expectedEndDate: true,
+          assignedAgentId: true,
+        },
       });
-      if (!data.length) return 'id,amount,status\n';
-      return (
-        `id,amount,status\n` +
-        data
-          .map(
-            (c) =>
-              `${this.sanitizeCsvField(c.id)},${this.sanitizeCsvField(c.principalAmount.toString())},${this.sanitizeCsvField(c.status)}`,
-          )
-          .join('\n')
+      return this.csv(
+        [
+          'id',
+          'loanCode',
+          'customerId',
+          'loanProductId',
+          'principalAmount',
+          'interestType',
+          'interestRateAnnual',
+          'collectionFrequency',
+          'tenure',
+          'totalPayable',
+          'totalCollected',
+          'outstandingBalance',
+          'status',
+          'startDate',
+          'expectedEndDate',
+          'assignedAgentId',
+        ],
+        data.map((row) => [
+          row.id,
+          row.loanCode,
+          row.customerId,
+          row.loanProductId,
+          row.principalAmount.toString(),
+          row.interestType,
+          row.interestRateAnnual.toString(),
+          row.collectionFrequency,
+          row.tenure,
+          row.totalPayable.toString(),
+          row.totalCollected.toString(),
+          row.outstandingBalance.toString(),
+          row.status,
+          row.startDate ? row.startDate.toISOString().slice(0, 10) : '',
+          row.expectedEndDate
+            ? row.expectedEndDate.toISOString().slice(0, 10)
+            : '',
+          row.assignedAgentId,
+        ]),
       );
     }
     if (type === 'collections') {

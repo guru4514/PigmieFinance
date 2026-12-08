@@ -52,6 +52,12 @@ export class CustomersService {
     query: QueryCustomerDto,
     user: StaffUser,
   ) {
+    if (
+      user.type !== 'staff' ||
+      user.organizationId !== organizationId ||
+      (user.role === 'branch_manager' && !user.branchId)
+    )
+      throw new ForbiddenException('Scoped staff access is required');
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const {
         page = 1,
@@ -60,11 +66,13 @@ export class CustomersService {
         branchId,
         agentId,
         isActive,
+        kycStatus,
       } = query;
       const skip = (page - 1) * limit;
 
       const where: Prisma.CustomerWhereInput = { organizationId };
       if (isActive !== undefined) where.isActive = isActive;
+      if (kycStatus !== undefined) where.kycStatus = kycStatus;
 
       let finalBranchId = branchId;
       let finalAgentId = agentId;
@@ -78,11 +86,12 @@ export class CustomersService {
       if (finalBranchId) where.branchId = finalBranchId;
       if (finalAgentId) where.assignedAgentId = finalAgentId;
 
-      if (search) {
+      const searchTerm = search?.trim();
+      if (searchTerm) {
         where.OR = [
-          { fullName: { contains: search, mode: 'insensitive' } },
-          { phone: { contains: search } },
-          { email: { contains: search, mode: 'insensitive' } },
+          { fullName: { contains: searchTerm, mode: 'insensitive' } },
+          { phone: { contains: searchTerm } },
+          { email: { contains: searchTerm, mode: 'insensitive' } },
         ];
       }
 

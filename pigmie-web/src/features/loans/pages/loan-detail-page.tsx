@@ -15,14 +15,16 @@ import { apiClient } from '@/shared/lib/api-client';
 import { toast } from 'sonner';
 import { openWhatsApp, generateReceiptMessage } from '@/shared/lib/whatsapp';
 import { ReceiptModal, ReceiptCollection } from '@/features/collections/components/receipt-modal';
+import { receiptDate } from '@/features/collections/lib/receipt';
 import { useTranslation } from 'react-i18next';
 import { CollectionEvidenceButton } from '@/features/collections/components/collection-evidence-button';
+import { getNextLoanInstallment, getShareableLoanCollection } from '../lib/loan-detail-contract';
 
 type Tab = 'overview' | 'schedule' | 'collections' | 'documents';
 
 export const LoanDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: loanResponse, isLoading: loading } = useLoanDetails(id || '');
   const loan = loanResponse;
   
@@ -70,19 +72,23 @@ export const LoanDetailPage: React.FC = () => {
     }
   };
 
+  const effectiveSchedule = schedule.length > 0 ? schedule : (loan?.schedule ?? []);
+  const nextInstallment = getNextLoanInstallment(effectiveSchedule, { loanStatus: loan?.status });
+  const shareableCollection = getShareableLoanCollection(loan?.collections);
+  const customerPhone = loan?.customer?.phone || loan?.customer?.phoneNumber;
+  const canRecordPayment = loan?.status === 'active' || loan?.status === 'defaulted';
+
   const handleShareReceipt = () => {
-    if (!loan) return;
-    const phone = loan.customer?.phone || loan.customer?.phoneNumber;
-    if (!phone) return;
-    // Fallback to loan info if collections data isn't available
+    if (!loan || !shareableCollection || !customerPhone) return;
+    const rawDate = shareableCollection.collectionDate || shareableCollection.collectedAt || '';
     const msg = generateReceiptMessage({
       customerName: loan.customer?.fullName || loan.customerId,
-      amount: loan.nextPaymentAmount || 0,
-      date: new Date().toLocaleDateString(),
+      amount: Number(shareableCollection.amount),
+      date: rawDate ? receiptDate(rawDate, i18n.language) : 'N/A',
       loanId: loan.id,
       outstandingBalance: Number(loan.outstandingBalance ?? 0),
     });
-    openWhatsApp(phone, msg);
+    openWhatsApp(customerPhone, msg);
   };
 
   if (loading) {
@@ -105,7 +111,7 @@ export const LoanDetailPage: React.FC = () => {
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-foreground tracking-tight">Loan {loan.id.slice(0, 8)}</h1>
+              <h1 className="text-2xl font-bold text-foreground tracking-tight">Loan {loan.loanCode || loan.id.slice(0, 8)}</h1>
               <LoanStatusBadge status={loan.status} />
             </div>
             <p className="text-sm text-muted-foreground mt-1">Borrower: {loan.customer?.fullName || loan.customerId}</p>
@@ -140,8 +146,14 @@ export const LoanDetailPage: React.FC = () => {
             </Button>
             <Button
               onClick={handleShareReceipt}
-              disabled={!loan.customer?.phone && !loan.customer?.phoneNumber}
-              title={(!loan.customer?.phone && !loan.customer?.phoneNumber) ? 'No phone number available' : undefined}
+              disabled={!shareableCollection || !customerPhone}
+              title={
+                !shareableCollection
+                  ? 'No confirmed collection available to share'
+                  : !customerPhone
+                    ? 'No phone number available'
+                    : undefined
+              }
               className="bg-[#25D366]/20 text-[#25D366] hover:bg-[#25D366]/30 border border-[#25D366]/30 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <MessageCircle className="h-4 w-4" />
@@ -285,7 +297,7 @@ export const LoanDetailPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground"> {t('loans.endDate')} </p>
-                  <p className="text-base text-foreground">{loan.endDate ? new Date(loan.endDate).toLocaleDateString() : 'N/A'}</p>
+                  <p className="text-base text-foreground">{loan.expectedEndDate ? new Date(loan.expectedEndDate).toLocaleDateString() : 'N/A'}</p>
                 </div>
               </CardContent>
             </Card>
@@ -295,26 +307,35 @@ export const LoanDetailPage: React.FC = () => {
                 <CardTitle className="text-foreground text-lg"> {t('loans.nextPayment')} </CardTitle>
               </CardHeader>
               <CardContent>
-                {loan.nextPaymentDate ? (
-                  <div className="space-y-4">
-                    <div className="p-4 rounded-xl bg-muted border border-border">
-                      <p className="text-sm text-muted-foreground mb-1">Due Date</p>
-                      <p className="text-lg font-medium text-foreground mb-3">{new Date(loan.nextPaymentDate).toLocaleDateString()}</p>
-                      <p className="text-sm text-muted-foreground mb-1">{t('deposits.amount')}</p>
-                      <p className="text-2xl font-bold text-primary">₹{((loan.nextPaymentAmount) || 0).toLocaleString()}</p>
-                    </div>
-                    <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-                      <Link to={`/app/collections/record/${loan.id}`}>
-                        <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
-                          Record Payment
-                        </Button>
-                      </Link>
-                    </RoleGate>
+                {nextInstallment ? (
+                  <div className="p-4 rounded-xl bg-muted border border-border">
+                    <p className="text-sm text-muted-foreground mb-1">Due Date</p>
+                    <p className="text-lg font-medium text-foreground mb-3">
+                      {receiptDate(nextInstallment.dueDate, i18n.language)}
+                    </p>
+                    <p className="text-sm text-muted-foreground mb-1">{t('deposits.amount')}</p>
+                    <p className="text-2xl font-bold text-primary">
+                      ₹{nextInstallment.remainingAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </p>
+                    {nextInstallment.paidAmount > 0 && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        ₹{nextInstallment.paidAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} of ₹{nextInstallment.dueAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} paid
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="text-center py-6 text-muted-foreground">
                     No upcoming payments
                   </div>
+                )}
+                {canRecordPayment && (
+                  <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
+                    <Link to={`/app/collections/record/${loan.id}`} className="block mt-4">
+                      <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
+                        Record Payment
+                      </Button>
+                    </Link>
+                  </RoleGate>
                 )}
               </CardContent>
             </Card>
@@ -339,13 +360,15 @@ export const LoanDetailPage: React.FC = () => {
                 <CardTitle className="text-foreground text-lg">Collection History</CardTitle>
                 <CardDescription className="text-muted-foreground">Recent collections for this loan.</CardDescription>
               </div>
-              <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-                <Link to={`/app/collections/record/${loan.id}`}>
-                  <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground">
-                    Record Payment
-                  </Button>
-                </Link>
-              </RoleGate>
+              {canRecordPayment && (
+                <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
+                  <Link to={`/app/collections/record/${loan.id}`}>
+                    <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                      Record Payment
+                    </Button>
+                  </Link>
+                </RoleGate>
+              )}
             </CardHeader>
             <CardContent>
               {loan.collections && loan.collections.length > 0 ? (
@@ -424,13 +447,17 @@ export const LoanDetailPage: React.FC = () => {
                                 size="sm"
                                 className="h-8 border-border hover:bg-muted text-foreground gap-1.5"
                                 onClick={async () => {
-                                  const response = await apiClient.get(`/collections/${col.id}/receipt`, { responseType: 'blob' });
-                                  const url = URL.createObjectURL(response.data);
-                                  const a = document.createElement('a');
-                                  a.href = url;
-                                  a.download = `receipt-${col.receiptNumber || col.id.slice(0,8)}.pdf`;
-                                  a.click();
-                                  URL.revokeObjectURL(url);
+                                  try {
+                                    const response = await apiClient.get(`/collections/${col.id}/receipt`, { responseType: 'blob' });
+                                    const url = URL.createObjectURL(response.data);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `receipt-${col.receiptNumber || col.id.slice(0,8)}.pdf`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                  } catch {
+                                    toast.error('Failed to download receipt');
+                                  }
                                 }}
                               >
                                 <Download className="w-3.5 h-3.5" /> Download

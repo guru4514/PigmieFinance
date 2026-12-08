@@ -48,8 +48,8 @@ const navGroups: NavGroup[] = [
     label: 'Management',
     items: [
       { title: 'Staff', href: '/app/staff', icon: UserCog, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.staff' },
-      { title: 'Branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin'], translationKey: 'nav.branches' },
-      { title: 'Loan Products', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.loanProducts' },
+      { title: 'Branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.branches' },
+      { title: 'Loan Products', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.loanProducts' },
       { title: 'Approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.approvals' },
     ]
   },

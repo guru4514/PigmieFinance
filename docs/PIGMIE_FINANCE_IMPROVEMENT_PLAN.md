@@ -1,6 +1,12 @@
 # Pigmie Finance: feature review and improvement plan
 
-## Current implementation status — 16 October 2026
+## Current implementation status — 8 December 2026
+
+This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
+
+**Current position: live UI/API contracts repaired and Backlog 16 `org_admin` round-trip CSV export (`customers`/`loans`) verified; financial opening migration and live staging DB verification remain gated.** Building on 6a132ea and spec/plan commit 4933fe2, staff/portal search, branch filters, pagination, role-guarded dashboard/navigation behavior, secret-free settings, and single-snapshot CSV exports passed backend (698 unit/HTTP + 16 E2E), web (170 Vitest + Vite build + oxlint/tsc), and secret checks. Schema/migrations (`0001–0010`), migration 0006 provenance, Backlog 17 (R2/backups), Backlog 23/24, and remote publication remain untouched/deferred, and staging API (`3001`) awaits resuming the paused staging Supabase project (`sjelnxrlkrvwjcgqbvre.supabase.co`).
+
+### Earlier implementation status — 16 October 2026
 
 This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
 
@@ -23,7 +29,7 @@ This dated register is the current progress summary; older continuation paragrap
 | 13 | Authoritative preview/schedule checks verified | Approved product templates and business acceptance |
 | 14 | Core web/desktop evidence + successful user test; readiness entry point verified | Physical Android/iOS, eviction/device loss and field recovery acceptance |
 | 15 | Quick recording and English/Hindi receipt core verified | Broader translated help/errors and observed task timing/comprehension |
-| 16 | Contact-only mapping/preview/validation/duplicate review and atomic retry/restart receipts verified | Approved financial opening source data/rules, schedules/allocations, accountant reconciliation and export round-trip acceptance; unified migration remains incomplete |
+| 16 | Contact-only mapping/preview/validation/duplicate review, atomic retry/restart receipts, and `org_admin`-only single-snapshot `customers`/`loans` CSV round-trip exports verified | Approved financial opening source data/rules, schedules/allocations, accountant reconciliation, and live staging DB round-trip browser acceptance; unified opening migration remains incomplete |
 | 17 | Blocked on external admission: durable job evidence, local outage monitor, fresh exact-total restores, guarded encrypted platform transfer and runbook verified locally | Approved independent storage/custody, external alerts, hosted Auth/Storage recovery, history/release gates and owner admission; see BACKLOG_17_COMPLETION_AUDIT_2026-10-15.md |
 | 18 | MFA/current-session/recovery/provisioning core verified | Wider lost-device acceptance and independent durable event monitoring |
 | 19 | External policy/approval required | Approved notices, retention, disclosures and grievance procedure |

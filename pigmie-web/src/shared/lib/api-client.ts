@@ -40,6 +40,7 @@ declare module 'axios' {
     };
     portal: {
       downloadPassbook: () => Promise<Blob>;
+      downloadLoanStatement: (id: string) => Promise<Blob>;
     };
   }
 }
@@ -109,6 +110,15 @@ apiClient.portal = {
     const response = await apiClient.get(`/portal/passbook`, {
       responseType: 'blob',
     });
+    return response.data;
+  },
+  downloadLoanStatement: async (id: string) => {
+    const response = await apiClient.get(
+      `/portal/loans/${encodeURIComponent(id)}/statement`,
+      {
+        responseType: 'blob',
+      },
+    );
     return response.data;
   },
 };

@@ -3,7 +3,15 @@ import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
 import { Download } from 'lucide-react';
-import { usePortfolioAtRisk, useCollectionEfficiency, useAgentPerformance, useExportReport } from '../hooks/use-reports';
+import {
+  DATA_EXPORT_TARGETS,
+  ReportTab,
+  resolveReportTabExportTarget,
+  usePortfolioAtRisk,
+  useCollectionEfficiency,
+  useAgentPerformance,
+  useExportReport,
+} from '../hooks/use-reports';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/shared/components/ui/table';
 import { useAuth } from '@/shared/hooks/use-auth';
@@ -12,10 +20,11 @@ const currency = (value: number) => new Intl.NumberFormat('en-IN', { style: 'cur
 const tabs = [{ id: 'par', label: 'Portfolio at Risk' }, { id: 'collections', label: 'Collection Efficiency' }, { id: 'agents', label: 'Agent Performance' }] as const;
 
 export function ReportsPage() {
-  const [activeTab, setActiveTab] = useState<'par' | 'collections' | 'agents'>('par');
+  const [activeTab, setActiveTab] = useState<ReportTab>('par');
   const { user } = useAuth();
   const isAdmin = user?.userType === 'staff' && user.role === 'org_admin';
   const exportReport = useExportReport();
+  const activeExportTarget = resolveReportTabExportTarget(activeTab);
   const risk = usePortfolioAtRisk();
   const collections = useCollectionEfficiency();
   const agents = useAgentPerformance();
@@ -27,9 +36,48 @@ export function ReportsPage() {
         <div><h1 className="text-3xl font-bold tracking-tight">Reports & Analytics</h1><p className="text-muted-foreground mt-2">Monitor your portfolio and collection performance.</p></div>
         {isAdmin && <div className="flex gap-2">
           <Link to="/app/reports/branch-comparison"><Button variant="outline">Branch Comparison</Button></Link>
-          <Button onClick={() => exportReport.mutate(activeTab)} disabled={exportReport.isPending} className="gap-2"><Download className="w-4 h-4" />{exportReport.isPending ? 'Exporting…' : 'Export CSV'}</Button>
+          <Button
+            onClick={() => exportReport.mutate(activeExportTarget)}
+            disabled={exportReport.isPending}
+            className="gap-2"
+          >
+            <Download className="w-4 h-4" />
+            {exportReport.isPending && exportReport.variables === activeExportTarget ? 'Exporting…' : 'Export CSV'}
+          </Button>
         </div>}
       </div>
+      {isAdmin && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Organization Data Exports (CSV)</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {DATA_EXPORT_TARGETS.map((item) => {
+              const isExportingThis = exportReport.isPending && exportReport.variables === item.target;
+              return (
+                <Button
+                  key={item.target}
+                  variant="outline"
+                  onClick={() => exportReport.mutate(item.target)}
+                  disabled={exportReport.isPending}
+                  title={item.description}
+                  className="justify-start gap-2 h-auto py-2.5 px-3 text-left"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm">
+                      {isExportingThis ? 'Exporting…' : item.label}
+                    </div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {item.description}
+                    </div>
+                  </div>
+                </Button>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
       <div className="flex flex-wrap border-b border-border">
         {tabs.map((tab) => <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`px-6 py-3 text-sm font-medium border-b-2 ${activeTab === tab.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground'}`}>{tab.label}</button>)}
       </div>

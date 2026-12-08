@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -8,6 +9,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
+import { KycStatus } from '@prisma/client';
 
 export class QueryCustomerDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number = 1;
@@ -16,6 +18,7 @@ export class QueryCustomerDto {
   @IsOptional() @IsString() search?: string;
   @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsUUID() agentId?: string;
+  @IsOptional() @IsEnum(KycStatus) kycStatus?: KycStatus;
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }): unknown => {

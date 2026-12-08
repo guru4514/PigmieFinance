@@ -1,4 +1,13 @@
-import { IsOptional, IsInt, Min, Max, IsEnum, IsUUID } from 'class-validator';
+import {
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsEnum,
+  IsUUID,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { LoanStatus } from '@prisma/client';
 
@@ -9,4 +18,5 @@ export class QueryLoanDto {
   @IsOptional() @IsEnum(LoanStatus) status?: LoanStatus;
   @IsOptional() @IsUUID() customerId?: string;
   @IsOptional() @IsUUID() agentId?: string;
+  @IsOptional() @IsString() @MaxLength(100) search?: string;
 }

@@ -16,10 +16,7 @@ function harness() {
   const tx = {
     customer: {
       findMany: jest
-        .fn<
-          Promise<{ id: string; fullName: string }[]>,
-          [Prisma.CustomerFindManyArgs]
-        >()
+        .fn<Promise<Record<string, unknown>[]>, [Prisma.CustomerFindManyArgs]>()
         .mockResolvedValue([]),
     },
     staff: {
@@ -32,7 +29,10 @@ function harness() {
         .fn<Promise<number>, [Prisma.LoanCountArgs]>()
         .mockResolvedValue(0),
       findMany: jest
-        .fn<Promise<unknown[]>, [{ where: Prisma.LoanWhereInput }]>()
+        .fn<
+          Promise<unknown[]>,
+          [Prisma.LoanFindManyArgs & { where: Prisma.LoanWhereInput }]
+        >()
         .mockResolvedValue([]),
     },
     collection: {
@@ -70,10 +70,12 @@ function harness() {
       .mockResolvedValue([]),
   };
   const tenant = {
-    runAtomic: (
-      _org: string,
-      action: (client: Prisma.TransactionClient) => Promise<unknown>,
-    ) => action(tx as unknown as Prisma.TransactionClient),
+    runAtomic: jest.fn(
+      (
+        _org: string,
+        action: (client: Prisma.TransactionClient) => Promise<unknown>,
+      ) => action(tx as unknown as Prisma.TransactionClient),
+    ),
     run: jest.fn(
       (
         _org: string,
@@ -422,24 +424,72 @@ describe('Report identity and scope', () => {
     );
     expect(tx.customer.findMany).not.toHaveBeenCalled();
   });
-  it('exports only required customer fields and escapes formulas and quotes', async () => {
-    const { service, tx } = harness();
+  it('exports round-trip safe customer fields without identity secrets and escapes formulas', async () => {
+    const { service, tx, tenant } = harness();
     tx.staff.findUnique.mockResolvedValue({
       id: agent.id,
       role: 'org_admin',
       branchId: null,
     });
-    tx.customer.findMany.mockResolvedValue([{ id: 'id', fullName: '=1+"2"' }]);
-    expect(
-      await service.exportData('org', 'customers', {
-        ...agent,
-        role: 'org_admin',
-      }),
-    ).toBe('id,fullName\n"id","\'=1+""2"""');
+    tx.customer.findMany.mockResolvedValue([
+      {
+        id: 'cust-1',
+        customerCode: 'C-001',
+        fullName: '=1+"2"',
+        phone: '09876543210',
+        email: 'a@example.test',
+        address: '12 Main Rd',
+        branchId: 'branch-1',
+        assignedAgentId: 'agent-1',
+        kycStatus: 'verified',
+        isActive: true,
+      },
+    ]);
+    const csv = await service.exportData('org', 'customers', {
+      ...agent,
+      role: 'org_admin',
+    });
+    expect(csv).toBe(
+      'id,customerCode,fullName,phone,email,address,branchId,assignedAgentId,kycStatus,isActive\n' +
+        '"cust-1","C-001","\'=1+""2""","09876543210","a@example.test","12 Main Rd","branch-1","agent-1","verified","true"',
+    );
+    expect(tenant.runAtomic).not.toHaveBeenCalled();
+    expect(tenant.run).toHaveBeenCalledTimes(1);
+    expect(tenant.run).toHaveBeenCalledWith('org', expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
     expect(tx.customer.findMany).toHaveBeenCalledWith({
       where: { organizationId: 'org' },
-      select: { id: true, fullName: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        customerCode: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        address: true,
+        branchId: true,
+        assignedAgentId: true,
+        kycStatus: true,
+        isActive: true,
+      },
     });
+    const selectedFields = Object.keys(
+      tx.customer.findMany.mock.calls[0][0].select ?? {},
+    );
+    for (const forbidden of [
+      'idProofType',
+      'idProofNumberEncrypted',
+      'dateOfBirth',
+      'gender',
+      'photoUrl',
+      'guarantorName',
+      'guarantorPhone',
+      'authUserId',
+      'portalAccessEnabled',
+    ]) {
+      expect(selectedFields).not.toContain(forbidden);
+    }
   });
   it.each(['\n=1+2', '   =1+2', '\uFEFF@SUM(1,2)'])(
     'neutralizes spreadsheet formulas preceded by whitespace %j',
@@ -450,15 +500,131 @@ describe('Report identity and scope', () => {
         role: 'org_admin',
         branchId: null,
       });
-      tx.customer.findMany.mockResolvedValue([{ id: 'id', fullName: name }]);
+      tx.customer.findMany.mockResolvedValue([
+        {
+          id: 'id',
+          customerCode: null,
+          fullName: name,
+          phone: '09876543210',
+          email: null,
+          address: null,
+          branchId: null,
+          assignedAgentId: null,
+          kycStatus: 'not_submitted',
+          isActive: true,
+        },
+      ]);
       expect(
         await service.exportData('org', 'customers', {
           ...agent,
           role: 'org_admin',
         }),
-      ).toBe(`id,fullName\n"id","'${name}"`);
+      ).toBe(
+        'id,customerCode,fullName,phone,email,address,branchId,assignedAgentId,kycStatus,isActive\n' +
+          `"id","","'${name}","09876543210","","","","","not_submitted","true"`,
+      );
     },
   );
+  it('exports complete loan accounting columns and runs aggregate exports in a single transaction', async () => {
+    const { service, tx, tenant } = harness();
+    tx.staff.findUnique.mockResolvedValue({
+      id: agent.id,
+      role: 'org_admin',
+      branchId: null,
+    });
+    tx.loan.findMany.mockResolvedValue([
+      {
+        id: 'loan-1',
+        loanCode: 'LN-1',
+        customerId: 'cust-1',
+        loanProductId: 'prod-1',
+        principalAmount: new Prisma.Decimal('10000.00'),
+        interestType: 'flat',
+        interestRateAnnual: new Prisma.Decimal('12.000'),
+        collectionFrequency: 'daily',
+        tenure: 100,
+        totalPayable: new Prisma.Decimal('11200.00'),
+        totalCollected: new Prisma.Decimal('224.00'),
+        outstandingBalance: new Prisma.Decimal('10976.00'),
+        status: 'active',
+        startDate: new Date('2026-10-01T00:00:00.000Z'),
+        expectedEndDate: null,
+        assignedAgentId: 'agent-1',
+      },
+    ]);
+    const loansCsv = await service.exportData('org', 'loans', {
+      ...agent,
+      role: 'org_admin',
+    });
+    expect(loansCsv).toBe(
+      'id,loanCode,customerId,loanProductId,principalAmount,interestType,interestRateAnnual,collectionFrequency,tenure,totalPayable,totalCollected,outstandingBalance,status,startDate,expectedEndDate,assignedAgentId\n' +
+        '"loan-1","LN-1","cust-1","prod-1","10000","flat","12","daily","100","11200","224","10976","active","2026-10-01","","agent-1"',
+    );
+    expect(tx.loan.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        loanCode: true,
+        customerId: true,
+        loanProductId: true,
+        principalAmount: true,
+        interestType: true,
+        interestRateAnnual: true,
+        collectionFrequency: true,
+        tenure: true,
+        totalPayable: true,
+        totalCollected: true,
+        outstandingBalance: true,
+        status: true,
+        startDate: true,
+        expectedEndDate: true,
+        assignedAgentId: true,
+      },
+    });
+
+    for (const aggregateType of ['par', 'efficiency', 'agents'] as const) {
+      tenant.run.mockClear();
+      tenant.runAtomic.mockClear();
+      tx.$queryRaw.mockClear();
+      tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce(
+        aggregateType === 'par'
+          ? [
+              {
+                par_1: new Prisma.Decimal(0.25),
+                par_30: new Prisma.Decimal(0.1),
+                par_90: null,
+              },
+            ]
+          : [],
+      );
+      await service.exportData('org', aggregateType, {
+        ...agent,
+        role: 'org_admin',
+      });
+      expect(tenant.runAtomic).not.toHaveBeenCalled();
+      expect(tenant.run).toHaveBeenCalledTimes(1);
+      expect(tenant.run).toHaveBeenCalledWith('org', expect.any(Function), {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      });
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    }
+  });
+  it('provides customer and loan CSV headers when no rows match', async () => {
+    const { service, tx } = harness();
+    tx.staff.findUnique.mockResolvedValue({
+      id: agent.id,
+      role: 'org_admin',
+      branchId: null,
+    });
+    const admin: StaffUser = { ...agent, role: 'org_admin' };
+    expect(await service.exportData('org', 'customers', admin)).toBe(
+      'id,customerCode,fullName,phone,email,address,branchId,assignedAgentId,kycStatus,isActive\n',
+    );
+    expect(await service.exportData('org', 'loans', admin)).toBe(
+      'id,loanCode,customerId,loanProductId,principalAmount,interestType,interestRateAnnual,collectionFrequency,tenure,totalPayable,totalCollected,outstandingBalance,status,startDate,expectedEndDate,assignedAgentId\n',
+    );
+  });
   it('exports portfolio percentages from the same risk calculation', async () => {
     const { service, tx } = harness();
     tx.staff.findUnique.mockResolvedValue({

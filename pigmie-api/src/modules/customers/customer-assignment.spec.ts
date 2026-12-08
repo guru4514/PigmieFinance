@@ -3,7 +3,10 @@ jest.mock('@supabase/supabase-js', () => ({
 }));
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { CustomersService } from './customers.service';
+import { QueryCustomerDto } from './dto/query-customer.dto';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { EncryptionService } from '../../services/encryption.service';
 import { StaffUser } from '../../common/types/request-user.type';
@@ -17,6 +20,8 @@ describe('Customer write assignment boundaries', () => {
     branchId: 'branch',
   };
   const findCustomer = jest.fn();
+  const findManyCustomers = jest.fn();
+  const countCustomers = jest.fn();
   const findStaff = jest.fn();
   const findBranch = jest.fn();
   const create = jest.fn<Promise<unknown>, [{ data: unknown }]>();
@@ -26,7 +31,15 @@ describe('Customer write assignment boundaries', () => {
   const groupBy = jest.fn();
   const tx = {
     $executeRaw: jest.fn().mockResolvedValue(1),
-    customer: { findUnique: findCustomer, create, createMany, update, groupBy },
+    customer: {
+      findUnique: findCustomer,
+      findMany: findManyCustomers,
+      count: countCustomers,
+      create,
+      createMany,
+      update,
+      groupBy,
+    },
     staff: { findUnique: findStaff, findFirst: findStaff },
     branch: { findFirst: findBranch },
     loan: { updateMany: updateLoans },
@@ -100,6 +113,8 @@ describe('Customer write assignment boundaries', () => {
     update.mockResolvedValue({ id: 'customer' });
     createMany.mockResolvedValue({ count: 2 });
     groupBy.mockResolvedValue([]);
+    findManyCustomers.mockResolvedValue([]);
+    countCustomers.mockResolvedValue(0);
   });
   it('assigns agent-created customers to the actor and their branch by default', async () => {
     await service.create(
@@ -316,5 +331,65 @@ describe('Customer write assignment boundaries', () => {
       service.update('org', 'customer', { phone: '0000000001' }, actor),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('validates QueryCustomerDto kycStatus enum values', async () => {
+    const valid = plainToInstance(QueryCustomerDto, { kycStatus: 'verified' });
+    expect(await validate(valid)).toHaveLength(0);
+
+    const invalid = plainToInstance(QueryCustomerDto, {
+      kycStatus: 'invented_status',
+    });
+    expect(await validate(invalid)).not.toHaveLength(0);
+  });
+
+  it.each(['agent', 'branch_manager', 'org_admin'] as const)(
+    'filters customers by kycStatus while preserving %s scope',
+    async (role) => {
+      await service.findAll(
+        'org',
+        {
+          kycStatus: 'verified',
+          branchId: 'forged-branch',
+          agentId: 'forged-agent',
+          search: '  asha  ',
+        },
+        { ...actor, role },
+      );
+
+      const expectedWhere: Prisma.CustomerWhereInput = {
+        organizationId: 'org',
+        kycStatus: 'verified',
+        ...(role === 'agent'
+          ? { branchId: 'forged-branch', assignedAgentId: 'agent' }
+          : role === 'branch_manager'
+            ? { branchId: 'branch', assignedAgentId: 'forged-agent' }
+            : { branchId: 'forged-branch', assignedAgentId: 'forged-agent' }),
+        OR: [
+          { fullName: { contains: 'asha', mode: 'insensitive' } },
+          { phone: { contains: 'asha' } },
+          { email: { contains: 'asha', mode: 'insensitive' } },
+        ],
+      };
+
+      expect(countCustomers).toHaveBeenCalledWith({ where: expectedWhere });
+      expect(findManyCustomers).toHaveBeenCalledWith({
+        where: expectedWhere,
+        skip: 0,
+        take: 20,
+        orderBy: { createdAt: 'desc' },
+      });
+    },
+  );
+
+  it('denies branchless managers on customer list queries', async () => {
+    await expect(
+      service.findAll(
+        'org',
+        { kycStatus: 'submitted' },
+        { ...actor, role: 'branch_manager', branchId: null },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(findManyCustomers).not.toHaveBeenCalled();
   });
 });
