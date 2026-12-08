@@ -10,6 +10,18 @@ import {
   CardContent,
 } from "../../../shared/components/ui/card";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  listAuthenticators,
+  verifyAuthenticator,
+} from "../../../shared/lib/mfa";
+import { useAuth } from "../../../shared/hooks/use-auth";
+import {
+  resolvePasswordUpdateDestination,
+  resolveUpdatePasswordError,
+  validateNewPassword,
+} from "../lib/update-password-contract";
+
+type TotpFactors = Awaited<ReturnType<typeof listAuthenticators>>;
 
 export function UpdatePasswordPage() {
   const [password, setPassword] = useState("");
@@ -17,6 +29,11 @@ export function UpdatePasswordPage() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [factors, setFactors] = useState<TotpFactors>([]);
+  const [factorId, setFactorId] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -66,8 +83,9 @@ export function UpdatePasswordPage() {
     setLoading(true);
     setError("");
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    const validationError = validateNewPassword(password);
+    if (validationError) {
+      setError(validationError);
       setLoading(false);
       return;
     }
@@ -89,19 +107,40 @@ export function UpdatePasswordPage() {
         );
         return;
       }
-      const { error } = await supabase.auth.updateUser({
-        password: password,
+
+      if (mfaRequired && factorId) {
+        await verifyAuthenticator(session.user.id, factorId, totpCode.trim());
+      }
+
+      const { error: updateError } = await supabase.auth.updateUser({
+        password,
       });
 
-      if (error) {
-        setError(
-          "The password could not be updated. Check the password requirements or request a new account email if the link has expired.",
-        );
+      if (updateError) {
+        const resolution = resolveUpdatePasswordError(updateError);
+        if (resolution.expired) {
+          setReady(false);
+        }
+        if (resolution.requiresMfa) {
+          try {
+            const totpFactors = await listAuthenticators(session.user.id);
+            setFactors(totpFactors);
+            setFactorId(totpFactors[0]?.id ?? "");
+            setMfaRequired(totpFactors.length > 0);
+          } catch {
+            setMfaRequired(false);
+          }
+        }
+        setError(resolution.message);
       } else {
-        navigate("/app/dashboard");
+        navigate(resolvePasswordUpdateDestination(user?.userType));
       }
-    } catch {
-      setError("Unable to reach account services. Reconnect and try again.");
+    } catch (caught: unknown) {
+      if (caught instanceof Error && caught.message) {
+        setError(caught.message);
+      } else {
+        setError("Unable to reach account services. Reconnect and try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -123,7 +162,7 @@ export function UpdatePasswordPage() {
             <p>Checking account link…</p>
           ) : (
             !ready && (
-              <p role="alert">
+              <p role="alert" className="mb-4 text-sm text-destructive-foreground">
                 This account link is unavailable or has expired. Ask your
                 administrator for a new account email, or use{" "}
                 <Link className="underline" to="/login">
@@ -135,24 +174,73 @@ export function UpdatePasswordPage() {
           )}
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             {error && (
-              <div className="p-3 rounded-md bg-destructive/20 border border-destructive/50 text-destructive-foreground text-sm">
+              <div role="alert" className="p-3 rounded-md bg-destructive/20 border border-destructive/50 text-destructive-foreground text-sm">
                 {error}
               </div>
             )}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground/80">
+              <label
+                htmlFor="new-password"
+                className="text-sm font-medium text-foreground/80"
+              >
                 New Password
               </label>
               <Input
+                id="new-password"
                 type="password"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                minLength={8}
                 disabled={!ready || checking || loading}
                 className="bg-muted border-border"
               />
+              <p className="text-xs text-muted-foreground">
+                Minimum 8 characters; mix uppercase, lowercase, numbers, and symbols.
+              </p>
             </div>
+            {mfaRequired && factors.length > 0 && (
+              <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                {factors.length > 1 && (
+                  <label className="block text-sm font-medium text-foreground/80">
+                    Authenticator
+                    <select
+                      className="mt-1 block w-full rounded-md border border-border bg-background p-2 text-sm text-foreground"
+                      value={factorId}
+                      disabled={loading}
+                      onChange={(e) => {
+                        setFactorId(e.target.value);
+                        setTotpCode("");
+                      }}
+                    >
+                      {factors.map((factor) => (
+                        <option key={factor.id} value={factor.id}>
+                          {factor.friendly_name || "Authenticator"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label
+                  htmlFor="recovery-totp"
+                  className="block text-sm font-medium text-foreground/80"
+                >
+                  Authenticator Code
+                </label>
+                <Input
+                  id="recovery-totp"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="6-digit code"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  disabled={loading}
+                  required
+                  className="bg-muted border-border"
+                />
+              </div>
+            )}
             <Button
               type="submit"
               className="w-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-foreground border-0"

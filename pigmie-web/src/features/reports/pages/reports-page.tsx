@@ -34,12 +34,14 @@ export function ReportsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div><h1 className="text-3xl font-bold tracking-tight">Reports & Analytics</h1><p className="text-muted-foreground mt-2">Monitor your portfolio and collection performance.</p></div>
-        {isAdmin && <div className="flex gap-2">
-          <Link to="/app/reports/branch-comparison"><Button variant="outline">Branch Comparison</Button></Link>
+        {isAdmin && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/app/reports/branch-comparison">Branch Comparison</Link>
+          </Button>
           <Button
             onClick={() => exportReport.mutate(activeExportTarget)}
             disabled={exportReport.isPending}
-            className="gap-2"
+            className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Download className="w-4 h-4" />
             {exportReport.isPending && exportReport.variables === activeExportTarget ? 'Exporting…' : 'Export CSV'}
@@ -85,7 +87,7 @@ export function ReportsPage() {
         <CardHeader><CardTitle>{tabs.find((tab) => tab.id === activeTab)?.label}</CardTitle></CardHeader>
         <CardContent>
           {selected.fetchStatus === 'paused' ? <p role="status">This report needs an internet connection. Reconnect to load current figures.</p> : selected.isPending ? <div className="p-12 flex justify-center"><LoadingSpinner /></div> : selected.isError ? <div role="alert" className="space-y-3"><p>Could not load this report.</p><Button variant="outline" onClick={() => { void selected.refetch(); }}>Retry</Button></div> : (
-            <div className="rounded-md border overflow-hidden">
+            <div className="rounded-md border overflow-x-auto">
               {activeTab === 'par' && risk.data && <>
                 <p className="p-4 text-sm text-muted-foreground">Share of the active outstanding portfolio with an unpaid installment more than the stated number of days overdue.</p>
                 <Table><TableHeader><TableRow><TableHead>Days overdue</TableHead><TableHead>Portfolio at risk</TableHead></TableRow></TableHeader><TableBody>

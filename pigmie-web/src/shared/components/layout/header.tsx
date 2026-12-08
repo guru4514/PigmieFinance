@@ -19,6 +19,7 @@ export function Header() {
         <Button 
           variant="ghost" 
           size="icon" 
+          aria-label="Open navigation menu"
           className="lg:hidden text-muted-foreground hover:text-foreground"
           onClick={toggleSidebar}
         >
@@ -36,6 +37,8 @@ export function Header() {
       <div className="flex items-center gap-4">
         <ThemeToggle />
         <button
+          type="button"
+          aria-label={i18n.language === 'en' ? 'Switch language to Hindi' : 'Switch language to English'}
           onClick={() => {
             const newLang = i18n.language === 'en' ? 'hi' : 'en';
             i18n.changeLanguage(newLang);

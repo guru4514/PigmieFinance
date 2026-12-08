@@ -106,6 +106,10 @@ export class LoanProductsService {
       if (query.isActive !== undefined) {
         where.isActive = query.isActive;
       }
+      const trimmedSearch = query.search?.trim();
+      if (trimmedSearch) {
+        where.name = { contains: trimmedSearch, mode: 'insensitive' };
+      }
 
       const total = await tx.loanProduct.count({ where });
       const data = await tx.loanProduct.findMany({

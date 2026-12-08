@@ -57,11 +57,11 @@ export const NewLoanProductPage = () => {
   return (
     <div className="space-y-6 max-w-3xl mx-auto p-6">
       <div className="flex items-center gap-4">
-        <Link to="/app/loan-products">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-muted">
+        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-muted" asChild>
+          <Link to="/app/loan-products" aria-label="Back to loan products">
             <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <div>
           <h1 className="text-3xl font-bold text-foreground tracking-tight"> {t('loanProducts.createProduct')} </h1>
           <p className="text-sm text-muted-foreground mt-1">Configure terms for a new loan offering.</p>
@@ -171,11 +171,9 @@ export const NewLoanProductPage = () => {
             </div>
           </CardContent>
           <CardFooter className="flex justify-end gap-3 border-t border-border/50 pt-6">
-            <Link to="/app/loan-products">
-              <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-muted">
-                Cancel
-              </Button>
-            </Link>
+            <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground hover:bg-muted" asChild>
+              <Link to="/app/loan-products">Cancel</Link>
+            </Button>
             <Button type="submit" disabled={createProduct.isPending} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
               {createProduct.isPending ? <LoadingSpinner className="w-4 h-4" /> : <Save className="w-4 h-4" />}
               Save Product

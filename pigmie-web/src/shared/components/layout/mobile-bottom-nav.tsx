@@ -112,6 +112,8 @@ export function MobileBottomNav() {
             <div className="sticky top-0 bg-card border-b border-border p-4 flex items-center justify-between z-10 rounded-t-2xl">
               <h2 className="text-lg font-semibold text-foreground">{t('nav.more')}</h2>
               <button 
+                type="button"
+                aria-label="Close navigation menu"
                 onClick={() => setMoreOpen(false)}
                 className="p-2 rounded-full bg-muted text-muted-foreground hover:text-foreground"
               >

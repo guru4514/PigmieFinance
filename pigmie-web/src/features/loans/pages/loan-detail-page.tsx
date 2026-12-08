@@ -104,11 +104,11 @@ export const LoanDetailPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center gap-4">
-          <Link to="/app/loans">
-            <Button variant="ghost" size="icon" className="rounded-full hover:bg-muted text-muted-foreground">
+          <Button variant="ghost" size="icon" className="rounded-full hover:bg-muted text-muted-foreground" asChild>
+            <Link to="/app/loans" aria-label="Back to loans">
               <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-foreground tracking-tight">Loan {loan.loanCode || loan.id.slice(0, 8)}</h1>
@@ -139,7 +139,7 @@ export const LoanDetailPage: React.FC = () => {
                 setReceiptModalOpen(true);
               }}
               disabled={!loan.collections?.length}
-              className="bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 gap-2"
+              className="bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 border border-blue-400/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Receipt className="h-4 w-4" />
               View Receipt
@@ -154,7 +154,7 @@ export const LoanDetailPage: React.FC = () => {
                     ? 'No phone number available'
                     : undefined
               }
-              className="bg-[#25D366]/20 text-[#25D366] hover:bg-[#25D366]/30 border border-[#25D366]/30 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-400/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <MessageCircle className="h-4 w-4" />
               Share Receipt
@@ -185,7 +185,7 @@ export const LoanDetailPage: React.FC = () => {
                     if (reason) rejectLoan.mutate({ id: loan.id, reason });
                   }}
                   disabled={rejectLoan.isPending}
-                  className="bg-red-500/20 text-destructive hover:bg-red-500/30 border border-red-500/30 gap-2"
+                  className="bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-400/40 gap-2"
                 >
                   Reject
                 </Button>
@@ -277,7 +277,7 @@ export const LoanDetailPage: React.FC = () => {
               <CardContent className="grid grid-cols-2 gap-y-6 gap-x-4">
                 <div>
                   <p className="text-sm text-muted-foreground"> {t('loans.principalAmount')} </p>
-                  <p className="text-xl font-semibold text-foreground">₹{(loan.principalAmount ?? loan.amount ?? 0).toLocaleString()}</p>
+                  <p className="text-xl font-semibold text-foreground">₹{Number(loan.principalAmount ?? loan.amount ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground"> {t('loans.remainingBalance')} </p>
@@ -330,11 +330,11 @@ export const LoanDetailPage: React.FC = () => {
                 )}
                 {canRecordPayment && (
                   <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-                    <Link to={`/app/collections/record/${loan.id}`} className="block mt-4">
-                      <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
+                    <Button className="w-full mt-4 bg-primary hover:bg-primary/90 text-primary-foreground" asChild>
+                      <Link to={`/app/collections/record/${loan.id}`}>
                         Record Payment
-                      </Button>
-                    </Link>
+                      </Link>
+                    </Button>
                   </RoleGate>
                 )}
               </CardContent>
@@ -362,11 +362,11 @@ export const LoanDetailPage: React.FC = () => {
               </div>
               {canRecordPayment && (
                 <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-                  <Link to={`/app/collections/record/${loan.id}`}>
-                    <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                  <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground" asChild>
+                    <Link to={`/app/collections/record/${loan.id}`}>
                       Record Payment
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </RoleGate>
               )}
             </CardHeader>

@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLoanProducts, useUpdateLoanProduct } from '../hooks/use-loan-products';
 import { Card, CardHeader, CardTitle, CardContent } from '@/shared/components/ui/card';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
-import { Plus, Percent, Clock, IndianRupee, AlertCircle } from 'lucide-react';
+import { Plus, Percent, Clock, IndianRupee, AlertCircle, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
 import { Input } from '@/shared/components/ui/input';
 import { RoleGate } from '@/shared/components/auth/role-gate';
@@ -257,8 +257,38 @@ const ProductCard = ({ product }: { product: LoanProduct }) => {
 
 export const LoanProductsPage = () => {
   const { t } = useTranslation();
-  const { data: productsResponse, isLoading, isError } = useLoanProducts();
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch((prev) => {
+        if (prev !== searchInput) setPage(1);
+        return searchInput;
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const {
+    data: productsResponse,
+    isLoading,
+    isFetching,
+    isError,
+  } = useLoanProducts({
+    page,
+    limit: 12,
+    search: search.trim() || undefined,
+    isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
+  });
   const products = productsResponse?.data || [];
+  const totalPages = Math.max(1, Number(productsResponse?.meta?.totalPages) || 1);
+  const totalCount =
+    typeof productsResponse?.meta?.total === 'number'
+      ? productsResponse.meta.total
+      : products.length;
 
   if (isLoading) {
     return (
@@ -287,7 +317,7 @@ export const LoanProductsPage = () => {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-2 sm:p-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
@@ -298,26 +328,78 @@ export const LoanProductsPage = () => {
           </p>
         </div>
         <RoleGate allowedRoles={['org_admin']}>
-          <Link to="/app/loan-products/new">
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
+          <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2" asChild>
+            <Link to="/app/loan-products/new">
               <Plus className="w-4 h-4" /> Create Product
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </RoleGate>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-card p-4 rounded-lg border border-border">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search loan products..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="pl-9 bg-muted border-border text-foreground w-full sm:max-w-sm"
+          />
+        </div>
+        <select
+          aria-label="Filter loan products by status"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | 'active' | 'inactive');
+            setPage(1);
+          }}
+          className="bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm whitespace-nowrap"
+        >
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
       </div>
 
       {products.length === 0 ? (
         <Card className="bg-card border-border">
           <CardContent className="p-8 text-center text-muted-foreground">
-            No loan products configured yet.
+            {search.trim() || statusFilter !== 'all'
+              ? 'No loan products match the current filters.'
+              : 'No loan products configured yet.'}
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+          <div className="flex flex-col sm:flex-row justify-between items-center gap-3 px-4 py-3 rounded-lg border border-border bg-card">
+            <span className="text-sm text-muted-foreground">
+              Page {page} of {totalPages} ({totalCount} total)
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1 || isFetching}
+                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages || isFetching}
+                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

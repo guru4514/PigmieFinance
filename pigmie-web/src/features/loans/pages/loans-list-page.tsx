@@ -63,12 +63,12 @@ export const LoansListPage: React.FC = () => {
           <p className="text-sm text-muted-foreground mt-1">{t('loans.subtitle')}</p>
         </div>
         <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-          <Link to="/app/loans/new">
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
+          <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2" asChild>
+            <Link to="/app/loans/new">
               <Plus className="h-4 w-4" />
               {t('loans.newLoan')}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </RoleGate>
       </div>
 
@@ -78,7 +78,7 @@ export const LoansListPage: React.FC = () => {
             <CardTitle className="text-lg font-medium text-foreground flex items-center gap-2">
               {t('loans.allLoans')}
             </CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <Button 
                 variant={filterState.filterMode === 'all' ? 'default' : 'outline'} 
                 onClick={() =>
@@ -103,13 +103,13 @@ export const LoansListPage: React.FC = () => {
               >
                 {t('loans.myAssignments')}
               </Button>
-              <div className="relative ml-2">
+              <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input 
                   placeholder={t('loans.searchPlaceholder')}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  className="pl-9 w-full sm:w-64 bg-muted border-border text-foreground placeholder:text-muted-foreground h-9"
+                  className="pl-9 w-full bg-muted border-border text-foreground placeholder:text-muted-foreground h-9"
                 />
               </div>
             </div>
@@ -152,10 +152,10 @@ export const LoansListPage: React.FC = () => {
                       <tr key={loan.id} className="hover:bg-muted transition-colors">
                         <td className="px-6 py-4 font-medium text-foreground">{loan.loanCode || loan.id.slice(0, 8)}</td>
                         <td className="px-6 py-4">{loan.customer?.fullName || loan.customerId}</td>
-                        <td className="px-6 py-4 font-medium">₹{(loan.principalAmount || loan.amount || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-6 py-4 font-medium">₹{Number(loan.principalAmount ?? loan.amount ?? 0).toLocaleString('en-IN')}</td>
                         <td className="px-6 py-4">
                           {['active', 'closed', 'defaulted', 'written_off'].includes(loan.status) 
-                            ? `₹${(loan.outstandingBalance || 0).toLocaleString('en-IN')}`
+                            ? `₹${Number(loan.outstandingBalance ?? 0).toLocaleString('en-IN')}`
                             : <span className="text-muted-foreground text-sm" title={t('loans.notDisbursed')}>—</span>
                           }
                         </td>
@@ -163,11 +163,11 @@ export const LoansListPage: React.FC = () => {
                           <LoanStatusBadge status={loan.status} />
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <Link to={`/app/loans/${loan.id}`}>
-                            <Button variant="ghost" size="sm" className="text-primary hover:text-primary-foreground hover:bg-primary/20">
+                          <Button variant="ghost" size="sm" className="text-primary hover:text-primary-foreground hover:bg-primary/20" asChild>
+                            <Link to={`/app/loans/${loan.id}`}>
                               {t('loans.view')}
-                            </Button>
-                          </Link>
+                            </Link>
+                          </Button>
                         </td>
                       </tr>
                     ))}

@@ -38,6 +38,8 @@ function harness() {
       update: jest
         .fn<Promise<{ id: string }>, [Prisma.LoanProductUpdateArgs]>()
         .mockResolvedValue({ id: 'product' }),
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([{ id: 'product' }]),
     },
   };
   const tenant = {
@@ -160,4 +162,32 @@ describe('Loan product mutation authorization and bounds', () => {
       expect(tx.loanProduct.update).not.toHaveBeenCalled();
     },
   );
+
+  it('filters loan products by trimmed case-insensitive search and isActive pagination', async () => {
+    const { service, tx } = harness();
+    const res = await service.findAll('org', {
+      page: 2,
+      limit: 10,
+      isActive: true,
+      search: '  Daily  ',
+    });
+    expect(tx.loanProduct.count).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org',
+        isActive: true,
+        name: { contains: 'Daily', mode: 'insensitive' },
+      },
+    });
+    expect(tx.loanProduct.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org',
+        isActive: true,
+        name: { contains: 'Daily', mode: 'insensitive' },
+      },
+      skip: 10,
+      take: 10,
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(res.meta).toEqual({ page: 2, limit: 10, total: 1, totalPages: 1 });
+  });
 });

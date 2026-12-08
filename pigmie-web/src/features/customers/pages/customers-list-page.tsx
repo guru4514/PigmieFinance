@@ -16,6 +16,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/components/ui/empty-state';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { RoleGate } from '@/shared/components/auth/role-gate';
+import { useBranches } from '@/features/branches/hooks/use-branches';
 import { useTranslation } from 'react-i18next';
 
 export const CustomersListPage = () => {
@@ -27,10 +28,12 @@ export const CustomersListPage = () => {
   const staffUserId = user?.userType === 'staff' ? user.id : undefined;
 
   const [searchInput, setSearchInput] = React.useState(urlSearch);
+  const { data: branches = [] } = useBranches();
   const [filterState, setFilterState] = React.useState<CustomerListFilterState>(() => ({
     page: 1,
     search: urlSearch,
     kycStatus: 'all',
+    branchId: 'all',
     filterMode: 'all',
   }));
 
@@ -56,10 +59,11 @@ export const CustomersListPage = () => {
         page: filterState.page,
         search: filterState.search,
         kycStatus: filterState.kycStatus,
+        branchId: filterState.branchId,
         filterMode: filterState.filterMode,
         currentUserId: staffUserId,
       }),
-    [filterState.page, filterState.search, filterState.kycStatus, filterState.filterMode, staffUserId],
+    [filterState.page, filterState.search, filterState.kycStatus, filterState.branchId, filterState.filterMode, staffUserId],
   );
 
   const { data: customersResponse, isLoading, isFetching, isError, refetch } = useCustomers(queryParams);
@@ -70,43 +74,61 @@ export const CustomersListPage = () => {
     : customers.length;
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 p-2 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">{t('customers.title')}</h1>
           <p className="text-muted-foreground mt-1 text-muted-foreground">{t('customers.subtitle')}</p>
         </div>
         <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
-              <Link to="/app/customers/import">
-                <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground">
+              <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground" asChild>
+                <Link to="/app/customers/import">
                   {t('customers.importCsv')}
-                </Button>
-              </Link>
-            </RoleGate>
-            <Link to="/app/customers/new">
-              <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
-                <Plus className="w-4 h-4" /> {t('customers.addCustomer')}
+                </Link>
               </Button>
-            </Link>
+            </RoleGate>
+            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2" asChild>
+              <Link to="/app/customers/new">
+                <Plus className="w-4 h-4" /> {t('customers.addCustomer')}
+              </Link>
+            </Button>
           </div>
         </RoleGate>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center gap-4 bg-card p-4 rounded-lg border border-border">
-        <div className="relative flex-1 w-full">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3 bg-card p-4 rounded-lg border border-border">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input 
             placeholder={t('customers.searchPlaceholder')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9 bg-muted border-border text-foreground w-full max-w-md"
+            className="pl-9 bg-muted border-border text-foreground w-full lg:max-w-md"
           />
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           <select 
-            className="bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm max-w-xs"
+            aria-label="Filter by branch"
+            className="bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm whitespace-nowrap"
+            value={filterState.branchId}
+            onChange={(e) =>
+              setFilterState((prev) =>
+                applyListFilterChange(prev, { branchId: e.target.value }),
+              )
+            }
+          >
+            <option value="all">All Branches</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+          <select 
+            aria-label="Filter by KYC status"
+            className="bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm whitespace-nowrap"
             value={filterState.kycStatus}
             onChange={(e) =>
               setFilterState((prev) =>
@@ -163,7 +185,7 @@ export const CustomersListPage = () => {
             actionHref={isAccountant ? undefined : "/app/customers/new"} 
           />
         ) : (
-          <div className="border border-border rounded-lg overflow-hidden bg-card">
+          <div className="border border-border rounded-lg overflow-x-auto bg-card">
             <Table>
               <TableHeader className="bg-muted">
                 <TableRow className="border-border hover:bg-transparent">
@@ -211,11 +233,11 @@ export const CustomersListPage = () => {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString() : 'N/A'}</TableCell>
                     <TableCell className="text-right">
-                      <Link to={`/app/customers/${customer.id}`}>
-                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-muted">
+                      <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-muted" asChild>
+                        <Link to={`/app/customers/${customer.id}`} aria-label={`View ${customer.fullName}`}>
                           <MoreHorizontal className="w-4 h-4" />
-                        </Button>
-                      </Link>
+                        </Link>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

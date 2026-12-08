@@ -107,14 +107,14 @@ export function Sidebar() {
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-[55] bg-background/80 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar container */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-64 bg-background border-r border-border flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static",
+        "fixed inset-y-0 left-0 z-[60] w-64 bg-background border-r border-border flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static",
         sidebarOpen ? "translate-x-0" : "-translate-x-full hidden lg:flex"
       )}>
         <div className="h-16 flex items-center px-6 border-b border-border shrink-0 justify-between lg:justify-center">
@@ -122,6 +122,8 @@ export function Sidebar() {
             Pigmie
           </span>
           <button 
+            type="button"
+            aria-label="Close navigation menu"
             className="lg:hidden text-muted-foreground hover:text-foreground"
             onClick={() => setSidebarOpen(false)}
           >

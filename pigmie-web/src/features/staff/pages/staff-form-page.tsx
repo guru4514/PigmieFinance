@@ -46,11 +46,11 @@ export function StaffFormPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <Link to="/app/staff">
-          <Button variant="ghost" size="icon" className="hover:bg-muted">
+        <Button variant="ghost" size="icon" className="hover:bg-muted" asChild>
+          <Link to="/app/staff" aria-label="Back to staff">
             <ArrowLeft className="w-5 h-5 text-muted-foreground" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Add Staff Member</h1>
           <p className="text-sm text-muted-foreground">Provision a new user for your organization.</p>
@@ -105,29 +105,29 @@ export function StaffFormPage() {
                 </Select>
                 {errors.role && <p className="text-xs text-destructive">{errors.role.message}</p>}
               </div>
+
+              {(user as any)?.role === 'org_admin' && (
+                <div className="space-y-2">
+                  <Label htmlFor="staff-branch">Assign to Branch</Label>
+                  <Select disabled={branchesLoading || branchesFailed} onValueChange={(val) => setValue('branchId', val === 'none' ? undefined : val)}>
+                    <SelectTrigger id="staff-branch" className="bg-muted border-border">
+                      <SelectValue placeholder="Select branch (Optional)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No Branch</SelectItem>
+                      {branches.map((b: any) => (
+                        <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-4 pt-4 border-t border-border">
-              <Link to="/app/staff">
-                <Button type="button" variant="ghost">{t('nav.cancel')}</Button>
-              </Link>
-  
-            {(user as any)?.role === 'org_admin' && (
-              <div className="space-y-2">
-                <Label>Assign to Branch</Label>
-                <Select disabled={branchesLoading || branchesFailed} onValueChange={(val) => setValue('branchId', val === 'none' ? undefined : val)}>
-                  <SelectTrigger className="bg-muted border-border">
-                    <SelectValue placeholder="Select branch (Optional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No Branch</SelectItem>
-                    {branches.map((b: any) => (
-                      <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+              <Button type="button" variant="ghost" asChild>
+                <Link to="/app/staff">{t('nav.cancel')}</Link>
+              </Button>
               <Button type="submit" disabled={createStaff.isPending || branchesLoading || branchesFailed} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
                 <UserPlus className="w-4 h-4" />
                 {createStaff.isPending ? 'Adding...' : 'Add Staff Member'}

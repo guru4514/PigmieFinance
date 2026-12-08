@@ -184,16 +184,18 @@ export function SettingsPage() {
                 ) : (
                   <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground">{t('auth.orgName')}</label>
+                      <label htmlFor="org-name" className="text-sm font-medium text-foreground">{t('auth.orgName')}</label>
                       <Input
+                        id="org-name"
                         {...register('name')}
                         className="bg-muted border-border"
                       />
                       {errors.name && <p className="text-sm text-red-500">{errors.name.message}</p>}
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground">Support Email</label>
+                      <label htmlFor="org-support-email" className="text-sm font-medium text-foreground">Support Email</label>
                       <Input
+                        id="org-support-email"
                         {...register('contactEmail')}
                         type="email"
                         className="bg-muted border-border"
@@ -201,8 +203,9 @@ export function SettingsPage() {
                       {errors.contactEmail && <p className="text-sm text-red-500">{errors.contactEmail.message}</p>}
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground">Contact Number</label>
+                      <label htmlFor="org-contact-phone" className="text-sm font-medium text-foreground">Contact Number</label>
                       <Input
+                        id="org-contact-phone"
                         {...register('contactPhone')}
                         type="tel"
                         className="bg-muted border-border"

@@ -22,13 +22,14 @@ describe('server-backed customer and loan list query builders', () => {
     });
   });
 
-  it('includes trimmed search, kycStatus, page, and agentId when filterMode is my', () => {
+  it('includes trimmed search, kycStatus, branchId, page, and agentId when filterMode is my', () => {
     expect(
       buildCustomerListParams({
         page: 3,
         limit: 25,
         search: '  Kumari  ',
         kycStatus: 'verified',
+        branchId: 'branch-9',
         filterMode: 'my',
         currentUserId: 'agent-42',
       }),
@@ -37,6 +38,7 @@ describe('server-backed customer and loan list query builders', () => {
       limit: 25,
       search: 'Kumari',
       kycStatus: 'verified',
+      branchId: 'branch-9',
       agentId: 'agent-42',
     });
   });
@@ -72,11 +74,12 @@ describe('server-backed customer and loan list query builders', () => {
     });
   });
 
-  it('resets page back to 1 whenever search, kycStatus, status, or assignment filter changes', () => {
+  it('resets page back to 1 whenever search, kycStatus, branchId, status, or assignment filter changes', () => {
     const initialCustomerState: CustomerListFilterState = {
       page: 4,
       search: '',
       kycStatus: 'all',
+      branchId: 'all',
       filterMode: 'all',
     };
 
@@ -86,6 +89,7 @@ describe('server-backed customer and loan list query builders', () => {
       page: 1,
       search: 'asha',
       kycStatus: 'all',
+      branchId: 'all',
       filterMode: 'all',
     });
 
@@ -95,6 +99,17 @@ describe('server-backed customer and loan list query builders', () => {
       page: 1,
       search: '',
       kycStatus: 'submitted',
+      branchId: 'all',
+      filterMode: 'all',
+    });
+
+    expect(
+      applyListFilterChange(initialCustomerState, { branchId: 'branch-2' }),
+    ).toEqual({
+      page: 1,
+      search: '',
+      kycStatus: 'all',
+      branchId: 'branch-2',
       filterMode: 'all',
     });
 
@@ -104,6 +119,7 @@ describe('server-backed customer and loan list query builders', () => {
       page: 1,
       search: '',
       kycStatus: 'all',
+      branchId: 'all',
       filterMode: 'my',
     });
   });

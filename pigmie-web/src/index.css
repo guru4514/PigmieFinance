@@ -138,3 +138,13 @@
 .glass-card {
   @apply bg-card backdrop-blur-xl border border-border shadow-xl;
 }
+
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+}

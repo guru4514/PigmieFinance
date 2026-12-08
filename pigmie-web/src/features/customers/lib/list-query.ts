@@ -11,6 +11,7 @@ export interface CustomerListFilterState {
   page: number;
   search: string;
   kycStatus: KycFilter;
+  branchId: string;
   filterMode: ListAssignmentFilter;
 }
 
@@ -26,6 +27,7 @@ export interface CustomerListQueryParams {
   limit: number;
   search?: string;
   kycStatus?: Exclude<KycFilter, 'all'>;
+  branchId?: string;
   agentId?: string;
 }
 
@@ -42,6 +44,7 @@ export interface BuildCustomerListParamsInput {
   limit?: number;
   search?: string;
   kycStatus?: KycFilter;
+  branchId?: string;
   filterMode?: ListAssignmentFilter;
   currentUserId?: string;
 }
@@ -85,6 +88,10 @@ export function buildCustomerListParams(
   }
   if (input.kycStatus && input.kycStatus !== 'all') {
     params.kycStatus = input.kycStatus;
+  }
+  const trimmedBranchId = input.branchId?.trim();
+  if (trimmedBranchId && trimmedBranchId !== 'all') {
+    params.branchId = trimmedBranchId;
   }
   if (input.filterMode === 'my' && input.currentUserId?.trim()) {
     params.agentId = input.currentUserId.trim();

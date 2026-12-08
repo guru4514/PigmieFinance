@@ -83,8 +83,8 @@ export function BranchComparisonPage() {
           <CardTitle>Detailed Metrics</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border">
-            <Table>
+          <div className="rounded-md border overflow-x-auto">
+            <Table className="min-w-full">
               <TableHeader>
                 <TableRow>
                   <TableHead>Branch</TableHead>
@@ -92,8 +92,8 @@ export function BranchComparisonPage() {
                   <TableHead className="text-right">Agents</TableHead>
                   <TableHead className="text-right">Active Loans</TableHead>
                   <TableHead className="text-right">Overdue</TableHead>
-                  <TableHead className="text-right">Outstanding Amount</TableHead>
-                  <TableHead className="text-right">Collections This Month</TableHead>
+                  <TableHead className="text-right">Outstanding</TableHead>
+                  <TableHead className="text-right">Collections (Month)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

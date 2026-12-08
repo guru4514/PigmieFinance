@@ -41,11 +41,18 @@ function extractMutationError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export const useLoanProducts = () => {
+export interface LoanProductQueryParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  isActive?: boolean;
+}
+
+export const useLoanProducts = (params?: LoanProductQueryParams) => {
   return useQuery({
-    queryKey: ['loan-products'],
+    queryKey: ['loan-products', params],
     queryFn: async () => {
-      const response = await apiClient.get('/loan-products');
+      const response = await apiClient.get('/loan-products', { params });
       return loanProductListResponseSchema.parse(response.data);
     },
   });

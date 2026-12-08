@@ -40,7 +40,7 @@ export function AuditLogsPage() {
     if (!val) return '-';
     if (typeof val === 'object') {
       return (
-        <pre className="text-xs max-w-xs overflow-auto bg-muted/50 p-2 rounded">
+        <pre className="text-xs max-w-[220px] whitespace-pre-wrap break-words overflow-auto bg-muted/50 p-2 rounded">
           {JSON.stringify(val, null, 2)}
         </pre>
       );
@@ -65,7 +65,10 @@ export function AuditLogsPage() {
               type="text"
               placeholder="Filter by Action..."
               value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value)}
+              onChange={(e) => {
+                setActionFilter(e.target.value);
+                setPage(1);
+              }}
               className="w-full pl-10 pr-4 py-2 bg-muted/50 border border-border rounded-lg text-foreground placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
             />
           </div>
@@ -75,7 +78,10 @@ export function AuditLogsPage() {
               type="text"
               placeholder="Filter by Entity Type..."
               value={entityTypeFilter}
-              onChange={(e) => setEntityTypeFilter(e.target.value)}
+              onChange={(e) => {
+                setEntityTypeFilter(e.target.value);
+                setPage(1);
+              }}
               className="w-full pl-10 pr-4 py-2 bg-muted/50 border border-border rounded-lg text-foreground placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
             />
           </div>

@@ -157,7 +157,7 @@ export function App() {
           </div>
         } />
       </Routes>
-    <Toaster />
+    <Toaster position="top-right" />
     </>
   );
 }
