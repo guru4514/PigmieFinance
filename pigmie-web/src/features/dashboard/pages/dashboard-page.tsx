@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Badge } from '../../../shared/components/ui/badge';
 import { useCollectionsToday } from '../../collections/hooks/use-collections';
 import { useTranslation } from 'react-i18next';
+import { formatAuditAction, formatAuditEntityType } from '@/shared/lib/format-audit';
 
 export function DashboardPage() {
   const { t } = useTranslation();
@@ -174,11 +175,11 @@ export function DashboardPage() {
               <div className="space-y-3">
                 {activities.map((activity: any) => (
                   <div key={activity.id} className="glass rounded-xl p-3 flex flex-col gap-1 border border-border bg-card">
-                    <div className="flex justify-between items-start">
-                      <span className="text-sm font-medium text-foreground">{activity.action}</span>
-                      <span className="text-xs text-muted-foreground">{new Date(activity.createdAt).toLocaleDateString()}</span>
+                    <div className="flex justify-between items-start gap-2">
+                      <span title={activity.action} className="text-sm font-medium text-foreground">{formatAuditAction(activity.action)}</span>
+                      <span className="text-xs text-muted-foreground shrink-0">{new Date(activity.createdAt).toLocaleDateString()}</span>
                     </div>
-                    <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {activity.entityType}</span>
+                    <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {formatAuditEntityType(activity.entityType)}</span>
                   </div>
                 ))}
               </div>

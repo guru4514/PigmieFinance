@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/shared/components/ui/button";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -250,12 +251,19 @@ export const ImportCustomersPage = () => {
 
   return (
     <div className="space-y-6 p-6 max-w-6xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Import Contacts</h1>
-        <p className="text-muted-foreground mt-2">
-          Map your CSV, review every record, then import the whole validated
-          batch.
-        </p>
+      <div className="flex items-start gap-3">
+        <Button variant="ghost" size="icon" className="mt-1 shrink-0 text-muted-foreground hover:text-foreground" asChild>
+          <Link to="/app/customers" aria-label="Back to customers">
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+        </Button>
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Import Contacts</h1>
+          <p className="text-muted-foreground mt-2">
+            Map your CSV, review every record, then import the whole validated
+            batch.
+          </p>
+        </div>
       </div>
       <div className="rounded-lg border border-border p-4 bg-card">
         <strong>Contacts only</strong>
@@ -287,6 +295,7 @@ export const ImportCustomersPage = () => {
           type="file"
           accept=".csv,text/csv"
           disabled={!permitted || locked}
+          className="block w-full max-w-md text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-md file:border file:border-border file:text-sm file:font-medium file:bg-muted file:text-foreground hover:file:bg-muted/80 cursor-pointer disabled:opacity-50"
           onChange={(event) => {
             void loadFile(event.target.files?.[0]);
           }}

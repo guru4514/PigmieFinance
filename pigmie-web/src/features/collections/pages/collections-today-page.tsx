@@ -529,7 +529,7 @@ export function CollectionsTodayPage() {
             {t("collection.title")}
           </h1>
           <div className="flex items-center relative max-w-xs">
-            <Calendar className="absolute left-3 w-4 h-4 text-muted-foreground" />
+            <Calendar className="absolute left-3 z-10 w-4 h-4 text-foreground/60 pointer-events-none" />
             <Input
               type="date"
               value={selectedDate}
@@ -653,7 +653,7 @@ export function CollectionsTodayPage() {
             <CardContent className="p-3 text-center">
               <Check className="w-5 h-5 mx-auto mb-1 text-emerald-500" />
               <p className="text-xs text-muted-foreground mb-0.5">
-                {t("collection.collectedCaps")}
+                Collected
               </p>
               <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
                 ₹
@@ -708,7 +708,7 @@ export function CollectionsTodayPage() {
 
         {/* Search */}
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-5 h-5 text-foreground/60 pointer-events-none" />
           <Input
             type="text"
             placeholder={t("collection.searchPlaceholder")}

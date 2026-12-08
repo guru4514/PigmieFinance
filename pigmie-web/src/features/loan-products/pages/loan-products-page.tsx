@@ -242,7 +242,7 @@ const ProductCard = ({ product }: { product: LoanProduct }) => {
                 key={row.label}
                 className="flex justify-between gap-4 border-b border-border pb-2 text-sm"
               >
-                <span className="text-muted-foreground">{row.label}</span>
+                <span className="text-muted-foreground whitespace-nowrap shrink-0">{row.label}</span>
                 <span className="text-foreground font-medium text-right">
                   {row.value}
                 </span>

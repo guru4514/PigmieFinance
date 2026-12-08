@@ -204,8 +204,14 @@ export const CustomersListPage = () => {
                       {customer.fullName}
                     </TableCell>
                     <TableCell>
-                      <div className="text-sm text-foreground/80">{customer.email || 'N/A'}</div>
-                      <div className="text-xs text-muted-foreground">{customer.phone}</div>
+                      {customer.email ? (
+                        <>
+                          <div className="text-sm text-foreground/80">{customer.email}</div>
+                          <div className="text-xs text-muted-foreground">{customer.phone}</div>
+                        </>
+                      ) : (
+                        <div className="text-sm text-foreground/80">{customer.phone}</div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge 
@@ -221,12 +227,12 @@ export const CustomersListPage = () => {
                     <TableCell>
                       <Badge 
                         variant="outline"
-                        className={
+                        className={`whitespace-nowrap ${
                           customer.kycStatus === 'verified' ? 'border-emerald-500 text-emerald-500' :
                           customer.kycStatus === 'rejected' ? 'border-red-500 text-red-500' :
                           customer.kycStatus === 'submitted' ? 'border-amber-500 text-amber-500' :
                           'border-border text-muted-foreground'
-                        }
+                        }`}
                       >
                         {customer.kycStatus?.replace('_', ' ').toUpperCase() || t('customers.notSubmittedCaps')}
                       </Badge>

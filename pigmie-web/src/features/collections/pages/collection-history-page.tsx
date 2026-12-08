@@ -81,7 +81,7 @@ export function CollectionHistoryPage() {
             <div className="space-y-1">
               <label className="text-sm text-muted-foreground">From Date</label>
               <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-4 h-4 text-foreground/60 pointer-events-none" />
                 <Input 
                   type="date" 
                   value={dateFrom}
@@ -93,7 +93,7 @@ export function CollectionHistoryPage() {
             <div className="space-y-1">
               <label className="text-sm text-muted-foreground">To Date</label>
               <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-4 h-4 text-foreground/60 pointer-events-none" />
                 <Input 
                   type="date" 
                   value={dateTo}
@@ -115,7 +115,7 @@ export function CollectionHistoryPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Receipt No.</TableHead>
+                  <TableHead className="whitespace-nowrap">Receipt No.</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Customer</TableHead>
                   <TableHead>Agent</TableHead>
@@ -144,11 +144,11 @@ export function CollectionHistoryPage() {
                       <TableCell className="capitalize">{col.collectionMethod}</TableCell>
                       <TableCell className="font-semibold text-emerald-600 dark:text-emerald-400">₹{col.amount}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={
+                        <Badge variant="outline" className={`capitalize ${
                           col.status === 'recorded' || col.status === 'verified' ? 'border-emerald-500 text-emerald-500' :
                           col.status === 'reversed' ? 'border-rose-500 text-rose-500' : 'border-amber-500 text-amber-500'
-                        }>
-                          {col.status}
+                        }`}>
+                          {String(col.status || '').replace(/_/g, ' ')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">

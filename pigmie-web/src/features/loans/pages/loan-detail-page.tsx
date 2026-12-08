@@ -110,7 +110,7 @@ export const LoanDetailPage: React.FC = () => {
             </Link>
           </Button>
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <h1 className="text-2xl font-bold text-foreground tracking-tight">Loan {loan.loanCode || loan.id.slice(0, 8)}</h1>
               <LoanStatusBadge status={loan.status} />
             </div>

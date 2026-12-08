@@ -142,11 +142,11 @@ export function CashDepositsPage() {
       queryClient.invalidateQueries({
         queryKey: ["cash-deposits-reconciliation"],
       });
-      toast.success("Deposit recorded successfully");
+      toast.success("Cash handover recorded successfully");
       setIsDialogOpen(false);
       reset();
     },
-    onError: () => toast.error("Failed to record deposit"),
+    onError: () => toast.error("Failed to record cash handover"),
   });
 
   const verifyMutation = useMutation({
@@ -372,7 +372,7 @@ export function CashDepositsPage() {
                     colSpan={isAdmin ? 5 : 4}
                     className="text-center py-8 text-muted-foreground"
                   >
-                    Loading deposits...
+                    Loading cash handovers...
                   </TableCell>
                 </TableRow>
               ) : depositsError ? (
@@ -391,7 +391,7 @@ export function CashDepositsPage() {
                     colSpan={isAdmin ? 5 : 4}
                     className="text-center py-8 text-muted-foreground"
                   >
-                    No deposits found.
+                    No cash handovers found.
                   </TableCell>
                 </TableRow>
               ) : (

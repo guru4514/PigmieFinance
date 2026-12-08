@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { ShieldAlert, Search } from 'lucide-react';
 import { apiClient as api } from '@/shared/lib/api-client';
 import { useTranslation } from 'react-i18next';
+import { formatAuditAction, formatAuditEntityType } from '@/shared/lib/format-audit';
 
 export function AuditLogsPage() {
   const { t } = useTranslation();
@@ -122,12 +123,12 @@ export function AuditLogsPage() {
                       {log.actorStaff?.fullName || 'System'}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        {log.action}
+                      <span title={log.action} className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                        {formatAuditAction(log.action)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {log.entityType}
+                      {formatAuditEntityType(log.entityType)}
                     </td>
                     <td className="px-4 py-3">
                       {formatJson(log.oldValue)}

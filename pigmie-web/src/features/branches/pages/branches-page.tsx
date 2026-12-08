@@ -141,7 +141,7 @@ export function BranchesPage() {
                   <TableRow key={branch.id} className="border-border hover:bg-muted">
                     <TableCell className="font-medium">{branch.name}</TableCell>
                     <TableCell>{branch.address}</TableCell>
-                    <TableCell>{branch.staffCount ?? '—'}</TableCell>
+                    <TableCell>{branch.staffCount ?? 0}</TableCell>
                     <TableCell>
                       <Badge variant={branch.isActive ? 'default' : 'secondary'} className={branch.isActive ? 'bg-emerald-500/10 text-emerald-500' : ''}>
                         {branch.isActive ? 'Active' : 'Inactive'}
@@ -150,7 +150,7 @@ export function BranchesPage() {
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <RoleGate allowedRoles={['org_admin']}>
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(branch)}>
+                          <Button variant="ghost" size="icon" aria-label={`Edit ${branch.name}`} onClick={() => handleOpenDialog(branch)}>
                             <Edit2 className="w-4 h-4 text-muted-foreground" />
                           </Button>
                           <Button variant="ghost" size="icon" disabled={updateMutation.isPending} aria-label={branch.isActive ? `Deactivate ${branch.name}` : `Activate ${branch.name}`} onClick={() => toggleActive(branch)}>

@@ -70,7 +70,7 @@ export function ReportsPage() {
                     <div className="font-medium text-sm">
                       {isExportingThis ? 'Exporting…' : item.label}
                     </div>
-                    <div className="text-xs text-muted-foreground truncate">
+                    <div className="text-xs text-muted-foreground leading-snug whitespace-normal">
                       {item.description}
                     </div>
                   </div>
