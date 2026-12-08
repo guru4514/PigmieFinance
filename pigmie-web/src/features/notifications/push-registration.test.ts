@@ -1,16 +1,31 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerBrowserPush } from './push-registration';
+import {
+  applicationServerKeysMatch,
+  registerBrowserPush,
+  unregisterBrowserPush,
+} from './push-registration';
 
 function harness() {
-  const old = { endpoint: 'old', toJSON: () => ({ endpoint: 'old' }), unsubscribe: vi.fn().mockResolvedValue(true) };
-  const replacement = { endpoint: 'new', toJSON: () => ({ endpoint: 'new' }), unsubscribe: vi.fn().mockResolvedValue(true) };
+  const matchingKey = new Uint8Array([4, 1, 2, 3]);
+  const old = {
+    endpoint: 'old',
+    options: { applicationServerKey: matchingKey.buffer },
+    toJSON: () => ({ endpoint: 'old' }),
+    unsubscribe: vi.fn().mockResolvedValue(true),
+  };
+  const replacement = {
+    endpoint: 'new',
+    options: { applicationServerKey: matchingKey.buffer },
+    toJSON: () => ({ endpoint: 'new' }),
+    unsubscribe: vi.fn().mockResolvedValue(true),
+  };
   const dependencies = {
     currentAccount: vi.fn().mockResolvedValue(true),
     existing: vi.fn().mockResolvedValue(old),
     create: vi.fn().mockResolvedValue(replacement),
     save: vi.fn().mockResolvedValue(undefined),
   };
-  return { old, replacement, dependencies };
+  return { old, replacement, dependencies, matchingKey };
 }
 
 describe('Browser push account recovery', () => {
@@ -65,5 +80,43 @@ describe('Browser push account recovery', () => {
     failed.dependencies.currentAccount.mockResolvedValue(false);
     await expect(registerBrowserPush(failed.dependencies)).rejects.toThrow();
     await expect(registerBrowserPush(harness().dependencies)).resolves.toBeUndefined();
+  });
+
+  it('reuses existing subscription when applicationServerKey matches', async () => {
+    const h = harness();
+    await registerBrowserPush({
+      ...h.dependencies,
+      applicationServerKey: h.matchingKey,
+    });
+    expect(h.old.unsubscribe).not.toHaveBeenCalled();
+    expect(h.dependencies.create).not.toHaveBeenCalled();
+    expect(h.dependencies.save).toHaveBeenCalledWith({ endpoint: 'old' });
+  });
+
+  it('unsubscribes and recreates subscription when applicationServerKey mismatches', async () => {
+    const h = harness();
+    const expectedNewKey = new Uint8Array([4, 9, 8, 7]);
+    await registerBrowserPush({
+      ...h.dependencies,
+      applicationServerKey: expectedNewKey,
+    });
+    expect(h.old.unsubscribe).toHaveBeenCalledOnce();
+    expect(h.dependencies.create).toHaveBeenCalledOnce();
+    expect(h.dependencies.save).toHaveBeenCalledWith({ endpoint: 'new' });
+    expect(applicationServerKeysMatch(h.old.options.applicationServerKey, expectedNewKey)).toBe(false);
+    expect(applicationServerKeysMatch(h.old.options.applicationServerKey, h.matchingKey)).toBe(true);
+  });
+
+  it('unregisters server and native browser push subscriptions safely', async () => {
+    const h = harness();
+    const remove = vi.fn().mockRejectedValueOnce(new Error('network down'));
+    await expect(
+      unregisterBrowserPush({ existing: h.dependencies.existing, remove }),
+    ).rejects.toThrow('network down');
+    expect(h.old.unsubscribe).toHaveBeenCalledOnce();
+
+    await expect(
+      unregisterBrowserPush({ existing: async () => null, remove }),
+    ).resolves.toBe(false);
   });
 });

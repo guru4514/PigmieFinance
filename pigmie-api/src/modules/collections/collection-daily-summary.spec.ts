@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CollectionsService } from './collections.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
@@ -152,4 +153,14 @@ describe('Daily collection payment coverage', () => {
     );
     expect(findMany).not.toHaveBeenCalled();
   });
+  it.each(['2026-02-30', '2026-10-15T00:00:00Z', 'bad-date'])(
+    'rejects invalid calendar date %s before running query',
+    async (badDate) => {
+      const { service, findMany } = harness();
+      await expect(service.getDueToday('org', actor, badDate)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(findMany).not.toHaveBeenCalled();
+    },
+  );
 });

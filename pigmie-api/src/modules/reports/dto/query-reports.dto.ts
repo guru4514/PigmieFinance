@@ -16,7 +16,12 @@ export class ReportQueryDto {
 }
 
 export class OverdueQueryDto extends ReportQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) minDaysOverdue?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(36500)
+  minDaysOverdue?: number;
   @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsUUID() agentId?: string;
 }

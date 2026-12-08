@@ -249,7 +249,14 @@ export class ReportsService {
         loanWhere.customer = { branchId: query.branchId };
       if (staff.role === 'agent') loanWhere.assignedAgentId = staff.id;
       else if (query.agentId) loanWhere.assignedAgentId = query.agentId;
-      if (query.minDaysOverdue) {
+      if (query.minDaysOverdue !== undefined) {
+        if (
+          !Number.isInteger(query.minDaysOverdue) ||
+          query.minDaysOverdue < 1 ||
+          query.minDaysOverdue > 36500
+        ) {
+          throw new BadRequestException('Invalid minDaysOverdue value');
+        }
         const d = businessDate();
         d.setUTCDate(d.getUTCDate() - query.minDaysOverdue);
         where.dueDate = { lte: d };
@@ -258,6 +265,7 @@ export class ReportsService {
       const total = await tx.loanSchedule.count({ where });
       const data = await tx.loanSchedule.findMany({
         where,
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
         include: {
           loan: {
             include: {
@@ -653,6 +661,11 @@ export class ReportsService {
     if (type === 'collections') {
       const data = await tx.collection.findMany({
         where: { organizationId },
+        orderBy: [
+          { collectionDate: 'asc' },
+          { collectedAt: 'asc' },
+          { id: 'asc' },
+        ],
         select: {
           id: true,
           loanId: true,
@@ -677,6 +690,11 @@ export class ReportsService {
     if (type === 'schedule') {
       const data = await tx.loanSchedule.findMany({
         where: { loan: { organizationId } },
+        orderBy: [
+          { loanId: 'asc' },
+          { installmentNumber: 'asc' },
+          { id: 'asc' },
+        ],
         select: {
           id: true,
           loanId: true,

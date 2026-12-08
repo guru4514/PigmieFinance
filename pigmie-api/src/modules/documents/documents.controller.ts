@@ -6,6 +6,7 @@ import {
   Body,
   UseGuards,
   Delete,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -53,7 +54,7 @@ export class DocumentsController {
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getDownloadUrl(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.documentsService.getSignedDownloadUrl(
       user.organizationId,
@@ -67,7 +68,7 @@ export class DocumentsController {
   async findByEntity(
     @CurrentUser() user: AuthenticatedUser,
     @Param('entityType') entityType: string,
-    @Param('entityId') entityId: string,
+    @Param('entityId', new ParseUUIDPipe()) entityId: string,
   ) {
     return this.documentsService.findByEntity(
       user.organizationId,
@@ -78,9 +79,10 @@ export class DocumentsController {
   }
   @Delete(':id')
   @Roles('org_admin', 'branch_manager')
+  @AuditAction('document.delete')
   async deleteDocument(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.documentsService.delete(user.organizationId, id, user.id);
   }

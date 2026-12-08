@@ -80,6 +80,7 @@ export class LoansService {
       where: {
         id: dto.customerId,
         organizationId,
+        isActive: true,
         ...(actor.role === 'agent' ? { assignedAgentId: actor.id } : {}),
         ...(actor.role === 'branch_manager'
           ? { branchId: actor.branchId }
@@ -318,7 +319,7 @@ export class LoansService {
   }
 
   async approve(organizationId: string, id: string, staffId: string) {
-    return this.tenantPrisma.run(organizationId, async (tx) => {
+    const result = await this.tenantPrisma.run(organizationId, async (tx) => {
       const where = await this.lockLoanScope(tx, organizationId, id, staffId);
       const loan = await tx.loan.findFirstOrThrow({
         where,
@@ -335,34 +336,46 @@ export class LoansService {
           approvedAt: new Date(),
         },
       });
+      return {
+        updatedLoan,
+        assignedAgentId: loan.assignedAgentId,
+        loanCode: loan.loanCode,
+        loanId: loan.id,
+        customer: loan.customer,
+      };
+    });
 
-      if (loan.assignedAgentId) {
+    // Deliver notifications and email only after commit; outages cannot roll back approval.
+    if (result.assignedAgentId) {
+      try {
         await this.notificationsService.notify(
           organizationId,
           'staff',
-          loan.assignedAgentId,
+          result.assignedAgentId,
           'loan_approved',
           'Loan Approved',
-          `Loan ${loan.loanCode} has been approved`,
+          `Loan ${result.loanCode} has been approved`,
           'loan',
-          loan.id,
+          result.loanId,
+        );
+      } catch {
+        this.logger.warn('Loan approval notification failed');
+      }
+    }
+
+    try {
+      if (result.customer?.email) {
+        await this.emailService.sendLoanApproved(
+          result.customer.email,
+          result.loanCode,
+          result.customer.fullName,
         );
       }
+    } catch {
+      this.logger.warn('Email send failed');
+    }
 
-      try {
-        if (loan.customer.email) {
-          await this.emailService.sendLoanApproved(
-            loan.customer.email,
-            loan.loanCode,
-            loan.customer.fullName,
-          );
-        }
-      } catch {
-        this.logger.warn('Email send failed');
-      }
-
-      return updatedLoan;
-    });
+    return result.updatedLoan;
   }
 
   async reject(
@@ -395,7 +408,7 @@ export class LoansService {
     startDate: string,
     staffId: string,
   ) {
-    return this.tenantPrisma.run(organizationId, async (tx) => {
+    const result = await this.tenantPrisma.run(organizationId, async (tx) => {
       const where = await this.lockLoanScope(
         tx,
         organizationId,
@@ -403,9 +416,12 @@ export class LoansService {
         staffId,
       );
       const loan = await tx.loan.findFirstOrThrow({
-        where: { ...where, status: 'approved' },
+        where,
         include: { loanProduct: true, customer: true },
       });
+      if (loan.status !== 'approved') {
+        throw new BadRequestException('Loan is not approved for disbursement');
+      }
       assertLoanMatchesOriginalTerms(loan, true);
 
       const calculation = calculateLoanSchedule({
@@ -448,34 +464,49 @@ export class LoansService {
         },
       });
 
-      if (loan.assignedAgentId) {
+      return {
+        loan: updated,
+        schedule: rows,
+        assignedAgentId: loan.assignedAgentId,
+        loanCode: loan.loanCode,
+        loanId: loan.id,
+        principalAmount: loan.principalAmount.toString(),
+        customer: loan.customer,
+      };
+    });
+
+    // Deliver notifications and email only after commit; outages cannot roll back disbursement.
+    if (result.assignedAgentId) {
+      try {
         await this.notificationsService.notify(
           organizationId,
           'staff',
-          loan.assignedAgentId,
+          result.assignedAgentId,
           'loan_disbursed',
           'Loan Disbursed',
-          `Loan ${loan.loanCode} has been disbursed`,
+          `Loan ${result.loanCode} has been disbursed`,
           'loan',
-          loan.id,
+          result.loanId,
+        );
+      } catch {
+        this.logger.warn('Loan disbursement notification failed');
+      }
+    }
+
+    try {
+      if (result.customer?.email) {
+        await this.emailService.sendLoanDisbursed(
+          result.customer.email,
+          result.loanCode,
+          result.principalAmount,
+          result.customer.fullName,
         );
       }
+    } catch {
+      this.logger.warn('Email send failed');
+    }
 
-      try {
-        if (loan.customer.email) {
-          await this.emailService.sendLoanDisbursed(
-            loan.customer.email,
-            loan.loanCode,
-            loan.principalAmount.toString(),
-            loan.customer.fullName,
-          );
-        }
-      } catch {
-        this.logger.warn('Email send failed');
-      }
-
-      return { loan: updated, schedule: rows };
-    });
+    return { loan: result.loan, schedule: result.schedule };
   }
 
   async close(

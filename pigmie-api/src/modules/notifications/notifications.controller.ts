@@ -1,9 +1,11 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Patch,
   Post,
   Param,
+  ParseUUIDPipe,
   UseGuards,
   Query,
   Body,
@@ -16,6 +18,7 @@ import { SmsService } from './sms.service';
 import { IsOptional, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SendSmsDto, BulkSmsDto } from './sms.dto';
+import { AllowAnyRole } from '../../common/decorators/allow-any-role.decorator';
 
 import { Roles } from '../../common/decorators/roles.decorator';
 
@@ -36,7 +39,7 @@ export class NotificationsController {
   ) {}
 
   @Post('subscribe')
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   async subscribe(
     @CurrentUser() user: AuthenticatedUser,
     @Body() subscriptionData: unknown,
@@ -50,7 +53,7 @@ export class NotificationsController {
   }
 
   @Post('unsubscribe')
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   async unsubscribe(
     @CurrentUser() user: AuthenticatedUser,
     @Body() subscriptionData: unknown,
@@ -64,13 +67,13 @@ export class NotificationsController {
   }
 
   @Get('vapid-public-key')
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   getVapidPublicKey() {
     return { publicKey: this.notificationsService.getVapidPublicKey() };
   }
 
   @Get()
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   async getNotifications(
     @Query() query: NotificationQueryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -84,9 +87,9 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   async markAsRead(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.notificationsService.markAsRead(
@@ -98,7 +101,7 @@ export class NotificationsController {
   }
 
   @Patch('read-all')
-  @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
+  @AllowAnyRole()
   async markAllAsRead(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationsService.markAllAsRead(
       user.organizationId,
@@ -113,6 +116,9 @@ export class NotificationsController {
     @Body() data: SendSmsDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
+    if (user.type !== 'staff') {
+      throw new ForbiddenException('SMS sending is not permitted');
+    }
     await this.notificationsService.authorizeSmsRecipients(
       user.organizationId,
       user.id,
@@ -128,6 +134,9 @@ export class NotificationsController {
     @Body() data: BulkSmsDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
+    if (user.type !== 'staff') {
+      throw new ForbiddenException('SMS sending is not permitted');
+    }
     await this.notificationsService.authorizeSmsRecipients(
       user.organizationId,
       user.id,

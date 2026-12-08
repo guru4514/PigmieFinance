@@ -4,7 +4,11 @@
 
 This dated register is the current progress summary; older continuation paragraphs below are historical evidence. “Verified core” means the named supported technical workflow has evidence, not that every acceptance gate or production rollout is complete. Read RELEASE_CHECKPOINT.md for the latest exact test/build and operational outcomes.
 
-**Current position: live UI/API contracts, Backlog 16 `org_admin` round-trip CSV exports (`customers`/`loans`), High/Medium UI/auth/layout fixes, and Low-priority UI polish verified against live resumed staging (`sjelnxrlkrvwjcgqbvre`); financial opening migration and multi-role/portal browser runs remain gated.** Building on 6a132ea, 4933fe2, a3f3a59, and 2b08e38, backend (699 unit/HTTP + 16 E2E), web (175 Vitest + Vite build + oxlint/tsc), secret scans (625 scanned, 0 blocked), and live staging browser onboarding/2FA/CRUD/loan lifecycle (`Approve → Disburse → Collect → Receipt`) passed with zero console or HTTP errors. Schema/migrations (`0001–0010`), migration 0006 provenance, Backlog 17 (R2/backups), Backlog 23/24, and remote publication remain untouched/deferred.
+**Current position: Wave 1 & Wave 2 Critical/High bugs and messaging (`sns`) hardening remediated and verified locally building on `52e709e`; Wave 3/4 polish, authorized additive DB indexes, financial opening migration, and multi-role/portal browser acceptance remain open.** Verified after final edits: backend (**61 unit/HTTP suites / 753 tests**, **16 E2E tests**, **29 script tests**, ESLint/`tsc`/`nest build`/`verify:runtime-package`), web (**30 Vitest files / 204 tests**, `oxlint`/`tsc`/`vite build`, **9/9 synthetic Chromium suites**), secret scans (`637` scanned, `0` blocked), and live staging admin smoke checks across fixed notification/SMS/schedule/restructure/reversal/collection routes passed with zero console errors. Schema/migrations (`0001–0010`), migration `0006` provenance, `contact-import.*`, `offline-queue.ts`, `offline-workspace.ts`, Backlog 17 (R2/backups), Backlog 23/24, and remote publication remain untouched/deferred.
+
+### Previous checkpoint — 8 December 2026 (prior to Wave 1 & 2)
+
+Building on `6a132ea`, `4933fe2`, `a3f3a59`, `2b08e38`, and `52e709e`, backend (`699` unit/HTTP + `16` E2E), web (`175` Vitest + Vite build + oxlint/tsc), and live staging onboarding/2FA/CRUD/loan lifecycle (`Approve → Disburse → Collect → Receipt`) passed before the Wave 1 & 2 remediation pass.
 
 ### Earlier implementation status — 16 October 2026
 

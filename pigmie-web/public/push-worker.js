@@ -8,7 +8,7 @@ self.addEventListener('push', (event) => {
   try { if (event.data?.json()?.url === '/portal/dashboard') target = '/portal/dashboard'; } catch { /* Malformed payload remains generic. */ }
   // A shared device may now belong to a different account. No personal/financial details on its lock screen.
   event.waitUntil(self.registration.showNotification('PigmieFinance', {
-    body: 'You have a new notification. Sign in to view it.', icon: '/vite.svg', badge: '/vite.svg',
+    body: 'You have a new notification. Sign in to view it.', icon: '/favicon.svg', badge: '/favicon.svg',
     tag: 'pigmie-notification', data: { url: target },
   }));
 });

@@ -304,4 +304,66 @@ describe('Notification ownership and push privacy', () => {
       });
     },
   );
+  it.each([400, 401, 403, 404, 410])(
+    'prunes stale or VAPID-mismatched push subscriptions on status %s',
+    async (statusCode) => {
+      const { service, tx } = harness();
+      jest
+        .mocked(webpush.sendNotification)
+        .mockRejectedValueOnce({ statusCode });
+      await service.notify(
+        'org',
+        'staff',
+        'owner',
+        'test',
+        'Synthetic',
+        'Synthetic',
+      );
+      expect(tx.pushSubscription.deleteMany).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('preserves push subscriptions on transient provider errors such as 503', async () => {
+    const { service, tx } = harness();
+    jest
+      .mocked(webpush.sendNotification)
+      .mockRejectedValueOnce({ statusCode: 503 });
+    await service.notify(
+      'org',
+      'staff',
+      'owner',
+      'test',
+      'Synthetic',
+      'Synthetic',
+    );
+    expect(tx.pushSubscription.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('requires non-empty VAPID keys in production outside staging', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevAppEnv = process.env.APP_ENV;
+    const prevPub = process.env.VAPID_PUBLIC_KEY;
+    const prevPriv = process.env.VAPID_PRIVATE_KEY;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.APP_ENV;
+      process.env.VAPID_PUBLIC_KEY = '   ';
+      process.env.VAPID_PRIVATE_KEY = 'synthetic-private';
+      expect(() => harness()).toThrow(
+        'VAPID keys must be configured in production',
+      );
+
+      process.env.APP_ENV = 'staging';
+      const { service } = harness();
+      expect(service.getVapidPublicKey()).toBeUndefined();
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = prevAppEnv;
+      if (prevPub === undefined) delete process.env.VAPID_PUBLIC_KEY;
+      else process.env.VAPID_PUBLIC_KEY = prevPub;
+      if (prevPriv === undefined) delete process.env.VAPID_PRIVATE_KEY;
+      else process.env.VAPID_PRIVATE_KEY = prevPriv;
+    }
+  });
 });

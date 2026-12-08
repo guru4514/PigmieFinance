@@ -1,6 +1,9 @@
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { ReportsService } from './reports.service';
+import { OverdueQueryDto } from './dto/query-reports.dto';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { StaffUser } from '../../common/types/request-user.type';
 import { businessDate } from '../loans/utils/date.util';
@@ -671,5 +674,54 @@ describe('Report identity and scope', () => {
     await expect(
       service.exportData('org', 'unsupported', { ...agent, role: 'org_admin' }),
     ).rejects.toThrow(BadRequestException);
+  });
+  it('bounds OverdueQueryDto.minDaysOverdue and orders overdue and export queries deterministically', async () => {
+    expect(
+      await validate(
+        plainToInstance(OverdueQueryDto, { minDaysOverdue: '36500' }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      await validate(
+        plainToInstance(OverdueQueryDto, { minDaysOverdue: '36501' }),
+      ),
+    ).not.toHaveLength(0);
+
+    const { service, tx } = harness();
+    tx.staff.findUnique.mockResolvedValue({
+      id: agent.id,
+      role: 'org_admin',
+      branchId: null,
+    });
+    const admin: StaffUser = { ...agent, role: 'org_admin' };
+    await service.getOverdue('org', { minDaysOverdue: 30 }, admin);
+    expect(tx.loanSchedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+      }),
+    );
+
+    tx.loanSchedule.findMany.mockClear();
+    await service.exportData('org', 'collections', admin);
+    expect(tx.collection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [
+          { collectionDate: 'asc' },
+          { collectedAt: 'asc' },
+          { id: 'asc' },
+        ],
+      }),
+    );
+
+    await service.exportData('org', 'schedule', admin);
+    expect(tx.loanSchedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [
+          { loanId: 'asc' },
+          { installmentNumber: 'asc' },
+          { id: 'asc' },
+        ],
+      }),
+    );
   });
 });

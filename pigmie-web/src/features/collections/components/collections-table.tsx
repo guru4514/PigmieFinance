@@ -27,7 +27,7 @@ export interface Collection {
   customerId: string;
   customerName: string;
   amount: number;
-  status: 'PENDING' | 'COMPLETED' | 'collected' | 'REVERSED' | string;
+  status: 'recorded' | 'verified' | 'disputed' | 'reversed' | string;
   collectedAt?: string;
   createdAt?: string;
   loanId?: string;
@@ -47,10 +47,12 @@ export function CollectionsTable({ collections }: CollectionsTableProps) {
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptCollection | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
 
-  const canReverse = user?.userType === 'staff' && (user.role === 'org_admin' || user.role === 'branch_manager');
+  const canReverse =
+    user?.userType === 'staff' && (user.role === 'org_admin' || user.role === 'branch_manager');
 
   const isCompleted = (status: string) => {
-    return status.toLowerCase() === 'completed' || status.toLowerCase() === 'collected';
+    const normalized = status.toLowerCase();
+    return normalized === 'recorded' || normalized === 'verified';
   };
 
   return (
@@ -74,75 +76,85 @@ export function CollectionsTable({ collections }: CollectionsTableProps) {
                 </TableCell>
               </TableRow>
             ) : (
-              collections.map((collection) => (
-                <TableRow key={collection.id}>
-                  <TableCell>
-                    <div className="font-medium">{collection.customerName}</div>
-                    <div className="text-xs text-muted-foreground">{collection.id.slice(0, 8)}</div>
-                  </TableCell>
-                  <TableCell>₹{((collection.amount) || 0).toLocaleString()}</TableCell>
-                  <TableCell>
-                    {collection.collectedAt || collection.createdAt
-                      ? new Date(collection.collectedAt || collection.createdAt!).toLocaleDateString()
-                      : 'N/A'}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={isCompleted(collection.status) ? 'default' : 'secondary'}
-                      className={
-                        isCompleted(collection.status)
-                          ? 'bg-emerald-500/20 text-emerald-500 hover:bg-emerald-500/30'
-                          : ''
-                      }
-                    >
-                      {collection.status.toUpperCase()}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">Open menu</span>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setSelectedReceipt({
-                              id: collection.id,
-                              state: collection.status.toLowerCase() === 'reversed' ? 'reversed' : 'confirmed',
-                              amount: collection.amount,
-                              collectionDate: collection.collectedAt || collection.createdAt || new Date().toISOString(),
-                              collectionMethod: collection.collectionMethod || 'cash',
-                              customerName: collection.customerName,
-                              customerPhone: collection.customerPhone,
-                              loanId: collection.loanId || collection.id,
-                              receiptNumber: collection.receiptNumber,
-                            });
-                            setReceiptModalOpen(true);
-                          }}
-                          className="cursor-pointer"
-                        >
-                          <Receipt className="mr-2 h-4 w-4" />
-                          View Receipt
-                        </DropdownMenuItem>
-                        {canReverse && isCompleted(collection.status) && (
+              collections.map((collection) => {
+                const normalizedStatus = collection.status.toLowerCase();
+                const completed = isCompleted(collection.status);
+                const reversed = normalizedStatus === 'reversed';
+                return (
+                  <TableRow key={collection.id}>
+                    <TableCell>
+                      <div className="font-medium">{collection.customerName}</div>
+                      <div className="text-xs text-muted-foreground">{collection.id.slice(0, 8)}</div>
+                    </TableCell>
+                    <TableCell>₹{(collection.amount || 0).toLocaleString()}</TableCell>
+                    <TableCell>
+                      {collection.collectedAt || collection.createdAt
+                        ? new Date(collection.collectedAt || collection.createdAt!).toLocaleDateString()
+                        : 'N/A'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={completed ? 'default' : 'secondary'}
+                        className={
+                          completed
+                            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 border-emerald-500/30'
+                            : reversed
+                              ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400 hover:bg-rose-500/30 border-rose-500/30'
+                              : 'bg-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/30 border-amber-500/30'
+                        }
+                      >
+                        {collection.status.toUpperCase()}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" className="h-8 w-8 p-0">
+                            <span className="sr-only">Open menu</span>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            onClick={() => setReversalCollectionId(collection.id)}
-                            className="text-destructive focus:text-destructive cursor-pointer"
+                            onClick={() => {
+                              setSelectedReceipt({
+                                id: collection.id,
+                                state: reversed ? 'reversed' : 'confirmed',
+                                amount: collection.amount,
+                                collectionDate:
+                                  collection.collectedAt ||
+                                  collection.createdAt ||
+                                  new Date().toISOString(),
+                                collectionMethod: collection.collectionMethod || 'cash',
+                                customerName: collection.customerName,
+                                customerPhone: collection.customerPhone,
+                                loanId: collection.loanId || collection.id,
+                                receiptNumber: collection.receiptNumber,
+                              });
+                              setReceiptModalOpen(true);
+                            }}
+                            className="cursor-pointer"
                           >
-                            <Undo className="mr-2 h-4 w-4" />
-                            Reverse Collection
+                            <Receipt className="mr-2 h-4 w-4" />
+                            View Receipt
                           </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
+                          {canReverse && completed && (
+                            <DropdownMenuItem
+                              onClick={() => setReversalCollectionId(collection.id)}
+                              className="text-destructive focus:text-destructive cursor-pointer"
+                            >
+                              <Undo className="mr-2 h-4 w-4" />
+                              Reverse Collection
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>

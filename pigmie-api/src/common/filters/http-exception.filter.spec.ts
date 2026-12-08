@@ -1,6 +1,7 @@
 import {
   ArgumentsHost,
   BadRequestException,
+  ForbiddenException,
   HttpException,
   Logger,
   ServiceUnavailableException,
@@ -74,10 +75,65 @@ describe('HTTP exception confidentiality', () => {
     ['P2025', 404],
     ['P2003', 400],
     ['P2000', 400],
+    ['P2023', 400],
     ['P2034', 409],
   ])('maps %s without disclosing driver metadata', (code, status) => {
     const result = handle(databaseError(code));
     expect(result.status).toBe(status);
+    expect(JSON.stringify(result)).not.toContain('DUMMY_');
+    expect(JSON.stringify(warningLog.mock.calls)).not.toContain('DUMMY_');
+  });
+  it('preserves structured uppercase error codes such as MFA_REQUIRED without leaking extra fields', () => {
+    const result = handle(
+      new ForbiddenException({
+        code: 'MFA_REQUIRED',
+        message: 'Verify your authenticator before accessing staff operations',
+        extra: 'DUMMY_PRIVATE_METADATA',
+      }),
+    );
+    expect(result).toEqual({
+      status: 403,
+      body: {
+        error: {
+          code: 'MFA_REQUIRED',
+          message:
+            'Verify your authenticator before accessing staff operations',
+        },
+      },
+    });
+  });
+  it('ignores malformed or non-standard error codes on HttpException', () => {
+    const result = handle(
+      new ForbiddenException({
+        code: 'invalid-lower-code',
+        message: 'Denied',
+      }),
+    );
+    expect(result).toEqual({
+      status: 403,
+      body: {
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Denied',
+        },
+      },
+    });
+  });
+  it('maps PrismaClientValidationError to 400 VALIDATION_ERROR without leaking schema diagnostics', () => {
+    const validationError = new Prisma.PrismaClientValidationError(
+      'DUMMY_INTERNAL_PRISMA_VALIDATION_DIAGNOSTIC',
+      { clientVersion: 'test' },
+    );
+    const result = handle(validationError);
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid request data.',
+        },
+      },
+    });
     expect(JSON.stringify(result)).not.toContain('DUMMY_');
     expect(JSON.stringify(warningLog.mock.calls)).not.toContain('DUMMY_');
   });

@@ -6,9 +6,12 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
-  read: boolean;
+  isRead: boolean;
+  read?: boolean;
   createdAt: string;
   type: string;
+  relatedEntityType?: string | null;
+  relatedEntityId?: string | null;
 }
 
 declare module 'axios' {
@@ -25,13 +28,14 @@ declare module 'axios' {
       reverseCollection: (id: string, data: { reason: string }) => Promise<any>;
     };
     notifications: {
-      getNotifications: (params?: any) => Promise<Notification[]>;
-      markAsRead: (id: string) => Promise<any>;
-      markAllAsRead: () => Promise<any>;
-      getVapidPublicKey: () => Promise<{ publicKey: string }>;
-      subscribe: (subscription: PushSubscriptionJSON) => Promise<any>;
+      getNotifications: (params?: { page?: number; limit?: number }) => Promise<Notification[]>;
+      markAsRead: (id: string) => Promise<{ id: string; isRead: boolean }>;
+      markAllAsRead: () => Promise<{ count: number }>;
+      getVapidPublicKey: () => Promise<{ publicKey?: string }>;
+      subscribe: (subscription: PushSubscriptionJSON) => Promise<{ success: boolean }>;
+      unsubscribe: (subscription: PushSubscriptionJSON) => Promise<{ success: boolean }>;
       sendSms: (data: { phone: string; message: string }) => Promise<{ success: boolean }>;
-      sendBulkReminders: (data: { recipients: { phone: string; message: string }[] }) => Promise<{ success: boolean; count: number }>;
+      sendBulkReminders: (data: { recipients: { phone: string; message: string }[] }) => Promise<{ success: boolean; count: number; sent: number; failed: number }>;
     };
     customers: {
       downloadPassbook: (id: string) => Promise<Blob>;
@@ -83,11 +87,20 @@ apiClient.collections = {
 };
 
 apiClient.notifications = {
-  getNotifications: (params) => apiClient.get('/notifications', { params }).then((res) => res.data?.data ?? res.data),
+  getNotifications: (params) =>
+    apiClient.get('/notifications', { params }).then((res) => {
+      const items = res.data?.data ?? res.data;
+      if (!Array.isArray(items)) return [];
+      return items.map((item: Notification) => ({
+        ...item,
+        isRead: Boolean(item.isRead ?? item.read),
+      }));
+    }),
   markAsRead: (id: string) => apiClient.patch(`/notifications/${id}/read`).then((res) => res.data),
   markAllAsRead: () => apiClient.patch('/notifications/read-all').then((res) => res.data),
   getVapidPublicKey: () => apiClient.get('/notifications/vapid-public-key').then((res) => res.data),
   subscribe: (subscription: PushSubscriptionJSON) => apiClient.post('/notifications/subscribe', subscription).then((res) => res.data),
+  unsubscribe: (subscription: PushSubscriptionJSON) => apiClient.post('/notifications/unsubscribe', subscription).then((res) => res.data),
   sendSms: (data: { phone: string; message: string }) => apiClient.post('/notifications/send-sms', data).then((res) => res.data),
   sendBulkReminders: (data: { recipients: { phone: string; message: string }[] }) => apiClient.post('/notifications/send-bulk-reminders', data).then((res) => res.data),
 };

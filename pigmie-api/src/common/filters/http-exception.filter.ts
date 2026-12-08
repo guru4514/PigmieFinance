@@ -36,6 +36,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
       // Do not return internal details or arbitrary provider response properties.
       if (status < 500) {
         const body: unknown = exception.getResponse();
+        if (
+          typeof body === 'object' &&
+          body !== null &&
+          'code' in body &&
+          typeof body.code === 'string' &&
+          /^[A-Z0-9_]{1,64}$/.test(body.code)
+        ) {
+          code = body.code;
+        }
         const candidate =
           typeof body === 'string'
             ? body
@@ -58,7 +67,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
         status = 404;
         code = 'NOT_FOUND';
         message = 'Record to update/delete not found.';
-      } else if (exception.code === 'P2003' || exception.code === 'P2000') {
+      } else if (
+        exception.code === 'P2003' ||
+        exception.code === 'P2000' ||
+        exception.code === 'P2023'
+      ) {
         status = 400;
         code = 'VALIDATION_ERROR';
         message = 'Invalid record data or related record.';
@@ -67,6 +80,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         code = 'CONFLICT';
         message = 'A concurrent change prevented this operation. Please retry.';
       }
+    } else if (exception instanceof Prisma.PrismaClientValidationError) {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Invalid request data.';
     }
 
     response.status(status).json({ error: { code, message } });

@@ -6,6 +6,7 @@ import {
   CallHandler,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { isIP } from 'node:net';
 import { Observable } from 'rxjs';
 import { mergeMap } from 'rxjs/operators';
 import { isUUID } from 'class-validator';
@@ -17,6 +18,13 @@ function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+function normalizeIp(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let ip = raw.trim();
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  return isIP(ip) !== 0 ? ip : null;
 }
 
 @Injectable()
@@ -69,7 +77,7 @@ export class AuditLogInterceptor implements NestInterceptor {
                 entityType: action.split('.')[0],
                 entityId,
                 newValue: { outcome: 'succeeded' },
-                ipAddress: request.ip,
+                ipAddress: normalizeIp(request.ip),
                 userAgent: request.headers['user-agent']?.slice(0, 512),
               },
             }),

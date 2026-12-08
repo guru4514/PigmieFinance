@@ -89,6 +89,21 @@ export class CashDepositsService {
     query: QueryCashDepositsDto,
     user: AuthenticatedUser,
   ) {
+    const rawPage = (query as QueryCashDepositsDto & { page?: unknown }).page;
+    const rawLimit = (query as QueryCashDepositsDto & { limit?: unknown })
+      .limit;
+    const page =
+      typeof rawPage === 'number' && Number.isInteger(rawPage) && rawPage >= 1
+        ? rawPage
+        : 1;
+    const limit =
+      typeof rawLimit === 'number' &&
+      Number.isInteger(rawLimit) &&
+      rawLimit >= 1
+        ? Math.min(rawLimit, 100)
+        : 50;
+    const skip = (page - 1) * limit;
+
     return this.tenantPrisma.run(organizationId, async (tx) => {
       if (user.type !== 'staff' || user.organizationId !== organizationId)
         throw new ForbiddenException();
@@ -107,13 +122,21 @@ export class CashDepositsService {
       if (query.status) where.status = query.status;
       if (query.dateFrom || query.dateTo) {
         where.depositDate = {};
-        if (query.dateFrom) where.depositDate.gte = new Date(query.dateFrom);
-        if (query.dateTo) where.depositDate.lte = new Date(query.dateTo);
+        if (query.dateFrom) {
+          addPeriods(query.dateFrom, 0, 'daily');
+          where.depositDate.gte = new Date(query.dateFrom);
+        }
+        if (query.dateTo) {
+          addPeriods(query.dateTo, 0, 'daily');
+          where.depositDate.lte = new Date(query.dateTo);
+        }
       }
 
       const data = await tx.cashDeposit.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           agent: { select: { id: true, fullName: true } },
           verifiedBy: { select: { id: true, fullName: true } },

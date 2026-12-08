@@ -12,6 +12,9 @@ import { Prisma } from '@prisma/client';
 import * as webpush from 'web-push';
 import { validatePushSubscription } from './push-subscription';
 
+const PUSH_REQUEST_TIMEOUT_MS = 10_000;
+const STALE_PUSH_STATUS_CODES = new Set([400, 401, 403, 404, 410]);
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -21,9 +24,10 @@ export class NotificationsService {
     private readonly tenantPrisma: TenantPrismaService,
   ) {
     if (process.env.APP_ENV === 'staging') return;
-    const publicKey = process.env.VAPID_PUBLIC_KEY;
-    const privateKey = process.env.VAPID_PRIVATE_KEY;
-    const subject = process.env.VAPID_SUBJECT || 'mailto:admin@example.com';
+    const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+    const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+    const subject =
+      process.env.VAPID_SUBJECT?.trim() || 'mailto:admin@example.com';
 
     if (publicKey && privateKey) {
       webpush.setVapidDetails(subject, publicKey, privateKey);
@@ -42,7 +46,8 @@ export class NotificationsService {
   }
 
   getVapidPublicKey() {
-    return process.env.VAPID_PUBLIC_KEY;
+    if (process.env.APP_ENV === 'staging') return undefined;
+    return process.env.VAPID_PUBLIC_KEY?.trim() || undefined;
   }
   async authorizeSmsRecipients(
     organizationId: string,
@@ -263,13 +268,19 @@ export class NotificationsService {
                 },
               },
               payload,
+              { timeout: PUSH_REQUEST_TIMEOUT_MS },
             );
           } catch (error: unknown) {
-            if (
+            const statusCode =
               typeof error === 'object' &&
               error !== null &&
               'statusCode' in error &&
-              (error.statusCode === 410 || error.statusCode === 404)
+              typeof error.statusCode === 'number'
+                ? error.statusCode
+                : undefined;
+            if (
+              statusCode !== undefined &&
+              STALE_PUSH_STATUS_CODES.has(statusCode)
             ) {
               await this.tenantPrisma.run(organizationId, (tx) =>
                 tx.pushSubscription.deleteMany({

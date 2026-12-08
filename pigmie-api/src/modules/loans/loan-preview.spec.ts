@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Loan, LoanProduct, Prisma } from '@prisma/client';
@@ -321,6 +322,7 @@ describe('Authoritative loan preview', () => {
         where: {
           id: 'customer',
           organizationId: 'org',
+          isActive: true,
           ...(role === 'agent'
             ? { assignedAgentId: 'staff' }
             : { branchId: 'branch' }),
@@ -424,5 +426,113 @@ describe('Authoritative loan preview', () => {
       h.service.preview('org', 'staff', { ...input, ...change }),
     ).rejects.toThrow(BadRequestException);
     expect(h.tx.loan.create).not.toHaveBeenCalled();
+  });
+
+  it('delivers approve and disburse notifications/emails only after commit without rolling back on outages', async () => {
+    const warnSpy = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      let committed = false;
+      const sendLoanApproved = jest.fn(() => {
+        expect(committed).toBe(true);
+        return Promise.reject(new Error('SMTP outage'));
+      });
+      const sendLoanDisbursed = jest.fn(() => {
+        expect(committed).toBe(true);
+        return Promise.reject(new Error('SMTP outage'));
+      });
+      const notify = jest.fn(() => {
+        expect(committed).toBe(true);
+        return Promise.reject(new Error('Push outage'));
+      });
+      const tx = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        staff: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'staff',
+            role: 'org_admin',
+            branchId: null,
+          }),
+        },
+        loan: {
+          findFirstOrThrow: jest
+            .fn()
+            .mockResolvedValueOnce({
+              id: 'loan-1',
+              loanCode: 'LN-1',
+              status: 'pending_approval',
+              assignedAgentId: 'agent-1',
+              customer: { email: 'cust@example.test', fullName: 'Cust' },
+            })
+            .mockResolvedValueOnce({
+              id: 'loan-1',
+              loanCode: 'LN-1',
+              status: 'approved',
+              assignedAgentId: 'agent-1',
+              principalAmount: decimal(100),
+              interestType: 'flat',
+              interestRateAnnual: decimal(12),
+              tenure: 2,
+              collectionFrequency: 'monthly',
+              financialTerms: null,
+              customer: { email: 'cust@example.test', fullName: 'Cust' },
+              loanProduct: {},
+            }),
+          update: jest.fn().mockResolvedValue({ id: 'loan-1' }),
+        },
+        loanSchedule: {
+          createMany: jest.fn().mockResolvedValue({ count: 2 }),
+        },
+      };
+      const service = new LoansService(
+        {
+          run: async (
+            _org: string,
+            callback: (client: Prisma.TransactionClient) => Promise<unknown>,
+          ) => {
+            committed = false;
+            const res = await callback(
+              tx as unknown as Prisma.TransactionClient,
+            );
+            committed = true;
+            return res;
+          },
+        } as unknown as TenantPrismaService,
+        { notify } as unknown as NotificationsService,
+        {
+          sendLoanApproved,
+          sendLoanDisbursed,
+        } as unknown as EmailService,
+      );
+
+      await expect(service.approve('org', 'loan-1', 'staff')).resolves.toEqual({
+        id: 'loan-1',
+      });
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(sendLoanApproved).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.disburse('org', 'loan-1', '2026-01-01', 'staff'),
+      ).resolves.toMatchObject({ loan: { id: 'loan-1' } });
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(sendLoanDisbursed).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('rejects disburse with BadRequestException when loan exists in a non-approved status', async () => {
+    const h = harness();
+    h.tx.loan.findFirstOrThrow.mockResolvedValueOnce({
+      id: 'loan-1',
+      status: 'pending_approval',
+      customer: { email: null },
+      loanProduct: h.product,
+    });
+    await expect(
+      h.service.disburse('org', 'loan-1', '2026-01-01', 'staff'),
+    ).rejects.toThrow(BadRequestException);
+    expect(h.tx.loanSchedule.createMany).not.toHaveBeenCalled();
   });
 });

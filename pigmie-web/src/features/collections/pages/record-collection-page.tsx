@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   Card,
   CardContent,
@@ -18,7 +19,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
-import { MapPin, Camera, AlertCircle } from "lucide-react";
+import { ArrowLeft, MapPin, Camera, AlertCircle, X } from "lucide-react";
+import { useLoan, useRecordCollection } from "../hooks/use-collections";
+import { useOnlineStatus } from "@/shared/hooks/use-online-status";
+import { usePendingCollections } from "@/shared/hooks/use-pending-collections";
+import {
+  readCollectionPhoto,
+  validateCollectionPhotoFile,
+} from "@/shared/lib/collection-photo";
+import type { CollectionInput } from "@/shared/lib/offline-queue";
+import { toast } from "sonner";
+import { businessDay } from "@/shared/lib/offline-workspace";
+import {
+  ReceiptModal,
+  type ReceiptCollection,
+} from "../components/receipt-modal";
+import { useTranslation } from "react-i18next";
+import { getNextLoanInstallment } from "@/features/loans/lib/loan-detail-contract";
 
 const collectionSchema = z.object({
   amount: z.number().finite().positive().multipleOf(0.01),
@@ -28,25 +45,16 @@ const collectionSchema = z.object({
 
 type RecordCollectionInput = z.infer<typeof collectionSchema>;
 
-import { useParams, useNavigate } from "react-router-dom";
-import { useRecordCollection } from "../hooks/use-collections";
-import { useOnlineStatus } from "@/shared/hooks/use-online-status";
-import { usePendingCollections } from "@/shared/hooks/use-pending-collections";
-import { readCollectionPhoto } from "@/shared/lib/collection-photo";
-import type { CollectionInput } from "@/shared/lib/offline-queue";
-import { toast } from "sonner";
-import { businessDay } from "@/shared/lib/offline-workspace";
-import {
-  ReceiptModal,
-  type ReceiptCollection,
-} from "../components/receipt-modal";
-import { useTranslation } from "react-i18next";
-
 export function RecordCollectionPage() {
   const { t } = useTranslation();
   const { loanId } = useParams<{ loanId: string }>();
   const navigate = useNavigate();
   const [receipt, setReceipt] = useState<ReceiptCollection | null>(null);
+  const { data: loanData, isLoading: loanLoading } = useLoan(loanId || "");
+  const loan =
+    loanData && !Array.isArray(loanData) && typeof loanData.id === "string"
+      ? loanData
+      : null;
   const { mutateAsync: recordCollection } = useRecordCollection(loanId);
   const { pendingCollections, queueError, queueLoading } =
     usePendingCollections();
@@ -54,16 +62,25 @@ export function RecordCollectionPage() {
     (item) => item.loanId === loanId,
   );
 
+  const nextInstallment = getNextLoanInstallment(loan?.schedule, {
+    loanStatus: loan?.status,
+  });
+  const defaultDueAmount =
+    nextInstallment?.remainingAmount ??
+    (loan?.installmentAmount != null ? Number(loan.installmentAmount) : 0);
+
   const {
     register,
     handleSubmit,
     setValue,
-    formState: { errors, isSubmitting },
+    watch,
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<RecordCollectionInput>({
     resolver: zodResolver(collectionSchema),
     defaultValues: { amount: 0, collectionMethod: "cash" },
   });
 
+  const selectedMethod = watch("collectionMethod");
   const { isOnline } = useOnlineStatus();
   const [status, setStatus] = useState<
     "idle" | "success" | "pending" | "error"
@@ -76,6 +93,30 @@ export function RecordCollectionPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const submitting = React.useRef(false);
+
+  useEffect(() => {
+    if (
+      defaultDueAmount > 0 &&
+      Number.isFinite(defaultDueAmount) &&
+      !dirtyFields.amount
+    ) {
+      setValue("amount", defaultDueAmount, { shouldValidate: true });
+    }
+  }, [defaultDueAmount, dirtyFields.amount, setValue]);
+
+  useEffect(() => {
+    if (!isOnline && selectedMethod !== "cash") {
+      setValue("collectionMethod", "cash", { shouldValidate: true });
+    }
+  }, [isOnline, selectedMethod, setValue]);
+
+  const clearPhoto = () => {
+    setPhotoFile(null);
+    setPhotoUrl(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const handleCaptureLocation = () => {
     if (navigator.geolocation) {
@@ -96,15 +137,30 @@ export function RecordCollectionPage() {
 
   const handleCapturePhoto = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      setPhotoFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoUrl(reader.result as string);
-        toast.success(t("recordHelp.photoOk"));
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    try {
+      validateCollectionPhotoFile(file);
+    } catch (error: unknown) {
+      clearPhoto();
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Collection photo must be a PNG, JPEG, or WebP image up to 10 MB.",
+      );
+      return;
     }
+
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPhotoUrl(typeof reader.result === "string" ? reader.result : null);
+      toast.success(t("recordHelp.photoOk"));
+    };
+    reader.onerror = () => {
+      clearPhoto();
+      toast.error("Could not read the collection photo.");
+    };
+    reader.readAsDataURL(file);
   };
 
   const onSubmit = handleSubmit(async (data) => {
@@ -125,7 +181,7 @@ export function RecordCollectionPage() {
         amount: data.amount,
         collectionDate: businessDay(),
         collectedAt: new Date().toISOString(),
-        collectionMethod: data.collectionMethod,
+        collectionMethod: isOnline ? data.collectionMethod : "cash",
         notes: data.notes,
         ...(location
           ? { latitude: location.latitude, longitude: location.longitude }
@@ -154,8 +210,15 @@ export function RecordCollectionPage() {
         collectionDate: saved?.collectionDate ?? collection.collectionDate,
         collectionMethod:
           saved?.collectionMethod ?? collection.collectionMethod,
-        loanId: saved?.loanId ?? loanId,
-        customerName: t("receipt.unknownCustomer"),
+        loanId: loan?.loanCode || saved?.loanId || loanId,
+        customerName:
+          loan?.customer?.fullName || t("receipt.unknownCustomer"),
+        customerPhone:
+          loan?.customer?.phone || loan?.customer?.phoneNumber || undefined,
+        outstandingBalance:
+          loan?.outstandingBalance != null
+            ? Number(loan.outstandingBalance)
+            : undefined,
       });
     } catch (error: unknown) {
       setStatus("error");
@@ -169,18 +232,65 @@ export function RecordCollectionPage() {
     }
   });
 
+  const backHref = loanId ? `/app/loans/${loanId}` : "/app/collections/today";
+
   return (
-    <div className="container mx-auto p-4 max-w-md">
-      <Card className="glassmorphism bg-card/50 backdrop-blur-md border-border dark:text-foreground">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold flex items-center justify-between">
+    <div className="container mx-auto px-4 py-6 md:py-8 max-w-md space-y-4 pb-24">
+      <div>
+        <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground hover:text-foreground">
+          <Link to={backHref}>
+            <ArrowLeft className="h-4 w-4 mr-1.5" />
+            Back to {loanId ? "Loan" : "Collections"}
+          </Link>
+        </Button>
+      </div>
+
+      <Card className="glassmorphism bg-card border-border text-foreground">
+        <CardHeader className="space-y-3">
+          <CardTitle className="text-2xl font-bold flex items-center justify-between gap-2">
             {t("recordCollection.title")}
             {!isOnline && (
-              <span className="text-xs bg-amber-500/20 text-amber-500 px-2 py-1 rounded-full flex items-center gap-1">
+              <span className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded-full flex items-center gap-1 font-medium">
                 <AlertCircle size={14} /> {t("recordCollection.offlineMode")}
               </span>
             )}
           </CardTitle>
+
+          {loanLoading ? (
+            <p className="text-xs text-muted-foreground">Loading loan summary...</p>
+          ) : loan ? (
+            <div className="rounded-lg border border-border bg-muted/60 p-3 text-sm space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-foreground truncate">
+                  {loan.customer?.fullName || "Borrower"}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground shrink-0">
+                  {loan.loanCode || loan.id?.slice(0, 8) || loanId?.slice(0, 8) || ""}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  Due:{" "}
+                  <strong className="text-foreground">
+                    ₹
+                    {defaultDueAmount.toLocaleString("en-IN", {
+                      maximumFractionDigits: 2,
+                    })}
+                  </strong>
+                </span>
+                <span>
+                  Balance:{" "}
+                  <strong className="text-foreground">
+                    ₹
+                    {Number(loan.outstandingBalance ?? 0).toLocaleString(
+                      "en-IN",
+                      { maximumFractionDigits: 2 },
+                    )}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent>
           <p className="mb-4 text-sm text-muted-foreground">
@@ -190,7 +300,7 @@ export function RecordCollectionPage() {
             {(queueError || hasPendingCollection) && (
               <p
                 role="alert"
-                className="text-sm text-amber-600 dark:text-amber-400"
+                className="text-sm text-amber-700 dark:text-amber-400"
               >
                 {queueError ||
                   "A collection for this loan is already saved on this device. Sync it from Today’s Collections before recording another payment."}
@@ -219,15 +329,19 @@ export function RecordCollectionPage() {
                 {t("recordCollection.method")}
               </Label>
               <Select
-                defaultValue="cash"
+                value={selectedMethod}
                 onValueChange={(val) =>
                   setValue(
                     "collectionMethod",
                     val as RecordCollectionInput["collectionMethod"],
+                    { shouldValidate: true },
                   )
                 }
               >
-                <SelectTrigger className="bg-background/50 border-border">
+                <SelectTrigger
+                  id="collectionMethod"
+                  className="bg-background/50 border-border"
+                >
                   <SelectValue
                     placeholder={t("recordCollection.selectMethod")}
                   />
@@ -236,14 +350,19 @@ export function RecordCollectionPage() {
                   <SelectItem value="cash">
                     {t("recordCollection.cash")}
                   </SelectItem>
-                  <SelectItem value="cheque">
+                  <SelectItem value="cheque" disabled={!isOnline}>
                     {t("recordCollection.cheque")}
                   </SelectItem>
-                  <SelectItem value="other">
+                  <SelectItem value="other" disabled={!isOnline}>
                     {t("recordCollection.other")}
                   </SelectItem>
                 </SelectContent>
               </Select>
+              {!isOnline && (
+                <p className="text-xs text-muted-foreground">
+                  Offline collections are recorded as cash only.
+                </p>
+              )}
               {errors.collectionMethod && (
                 <p className="text-destructive text-sm">
                   {errors.collectionMethod.message}
@@ -265,7 +384,7 @@ export function RecordCollectionPage() {
               <div className="flex gap-2">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   capture="environment"
                   className="hidden"
                   ref={fileInputRef}
@@ -274,7 +393,7 @@ export function RecordCollectionPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="flex-1 bg-muted border-border hover:bg-muted"
+                  className="flex-1 bg-muted border-border hover:bg-muted/80"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Camera className="w-4 h-4 mr-2" />
@@ -285,7 +404,7 @@ export function RecordCollectionPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="flex-1 bg-muted border-border hover:bg-muted"
+                  className="flex-1 bg-muted border-border hover:bg-muted/80"
                   onClick={handleCaptureLocation}
                 >
                   <MapPin className="w-4 h-4 mr-2" />
@@ -294,6 +413,18 @@ export function RecordCollectionPage() {
                     : t("recordCollection.location")}
                 </Button>
               </div>
+              {photoUrl && (
+                <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
+                  <span>{photoFile?.name || "Photo attached"}</span>
+                  <button
+                    type="button"
+                    onClick={clearPhoto}
+                    className="inline-flex items-center text-destructive hover:underline"
+                  >
+                    <X className="w-3.5 h-3.5 mr-0.5" /> Remove
+                  </button>
+                </div>
+              )}
               {location && (
                 <div className="text-xs text-muted-foreground text-center">
                   {t("recordCollection.coordinates")}:{" "}
@@ -320,7 +451,7 @@ export function RecordCollectionPage() {
             </Button>
 
             {status === "success" && (
-              <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-md text-sm text-center">
+              <div className="p-3 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 rounded-md text-sm text-center">
                 {t("recordCollection.successMsg")}{" "}
                 {isOnline ? "" : t("recordCollection.syncMsg")}
               </div>

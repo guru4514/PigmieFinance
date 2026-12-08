@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.service';
 
@@ -97,5 +98,52 @@ describe('Runtime identity boundaries and cleanup', () => {
     await service.onModuleDestroy();
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers a runtime pool error listener that logs error code without crashing', async () => {
+    const listeners: Record<string, (err: unknown) => void> = {};
+    const on = jest.fn((event: string, cb: (err: unknown) => void) => {
+      listeners[event] = cb;
+    });
+    let instance!: PrismaService;
+    try {
+      await jest.isolateModulesAsync(async () => {
+        jest.doMock('./runtime-database.util', () => ({
+          runtimeDatabaseConfiguration: jest.fn(() => ({})),
+          assertRuntimePrivileges: jest.fn(),
+        }));
+        jest.doMock('pg', () => ({
+          Pool: jest.fn(() => ({ on, end: jest.fn() })),
+        }));
+        jest.doMock('@prisma/adapter-pg', () => ({
+          PrismaPg: jest.fn(() => ({})),
+        }));
+        jest.doMock('@prisma/client', () => ({
+          PrismaClient: class {
+            constructor() {}
+          },
+          Prisma: {},
+        }));
+        const mod = await import('./prisma.service');
+        instance = new mod.PrismaService();
+      });
+      const loggerSpy = jest
+        .spyOn((instance as unknown as { logger: Logger }).logger, 'error')
+        .mockImplementation(() => undefined);
+      expect(on).toHaveBeenCalledWith('error', expect.any(Function));
+      listeners.error?.({ code: '57P01', message: 'secret-diagnostic' });
+      expect(loggerSpy).toHaveBeenCalledWith(
+        'PostgreSQL runtime pool error (code=57P01)',
+      );
+      expect(JSON.stringify(loggerSpy.mock.calls)).not.toContain(
+        'secret-diagnostic',
+      );
+      loggerSpy.mockRestore();
+    } finally {
+      jest.dontMock('./runtime-database.util');
+      jest.dontMock('pg');
+      jest.dontMock('@prisma/adapter-pg');
+      jest.dontMock('@prisma/client');
+    }
   });
 });

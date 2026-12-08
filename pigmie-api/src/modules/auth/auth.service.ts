@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Request } from 'express';
+import { isIP } from 'node:net';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { EncryptionService } from '../../services/encryption.service';
@@ -294,30 +295,15 @@ export class AuthService {
 
   private extractClientIp(req: Request): string | null {
     if (!req) return null;
-    const forwarded = req.headers?.['x-forwarded-for'];
-    let ip: string | undefined;
+    // Rely strictly on Express trust-proxy resolution rather than raw X-Forwarded-For headers.
+    let ip = req.ip || req.socket?.remoteAddress;
+    if (!ip || typeof ip !== 'string') return null;
 
-    if (typeof forwarded === 'string') {
-      ip = forwarded.split(',')[0].trim();
-    } else if (Array.isArray(forwarded) && forwarded.length > 0) {
-      ip = forwarded[0].split(',')[0].trim();
-    } else {
-      ip = req.ip || req.socket?.remoteAddress;
-    }
-
-    if (!ip) return null;
-
+    ip = ip.trim();
     if (ip.startsWith('::ffff:')) {
-      ip = ip.substring(7);
+      ip = ip.slice(7);
     }
 
-    const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
-    const ipv6Regex = /^([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}$/;
-
-    if (ipv4Regex.test(ip) || ipv6Regex.test(ip) || ip === '::1') {
-      return ip;
-    }
-
-    return null;
+    return isIP(ip) !== 0 ? ip : null;
   }
 }

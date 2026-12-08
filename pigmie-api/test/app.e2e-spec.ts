@@ -226,7 +226,7 @@ describe('Application HTTP end-to-end (isolated database and local signing provi
       .expect(403);
     expect(denied.body).toMatchObject({
       error: {
-        code: 'FORBIDDEN',
+        code: 'MFA_REQUIRED',
         message: 'Verify your authenticator before accessing staff operations',
       },
     });

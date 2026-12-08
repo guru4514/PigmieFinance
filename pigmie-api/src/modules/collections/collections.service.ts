@@ -34,6 +34,20 @@ export class CollectionsService {
     private emailService: EmailService,
   ) {}
 
+  private parseCalendarDate(value: string, fieldName: string): Date {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new BadRequestException(`${fieldName} must use YYYY-MM-DD format`);
+    }
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    if (
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== value
+    ) {
+      throw new BadRequestException(`Invalid ${fieldName}`);
+    }
+    return parsed;
+  }
+
   async getDueToday(
     organizationId: string,
     user: AuthenticatedUser,
@@ -45,17 +59,20 @@ export class CollectionsService {
       (user.role === 'branch_manager' && !user.branchId)
     )
       throw new ForbiddenException('Scoped staff access is required');
+    const targetDate =
+      date !== undefined
+        ? (() => {
+            this.parseCalendarDate(date, 'date');
+            return date;
+          })()
+        : (() => {
+            // Use IST date string
+            const istOffset = 5.5 * 60 * 60 * 1000;
+            return new Date(Date.now() + istOffset).toISOString().split('T')[0];
+          })();
+    // For @db.Date columns, Prisma uses midnight UTC internally
+    const todayDate = new Date(targetDate + 'T00:00:00.000Z');
     return this.tenantPrisma.run(organizationId, async (tx) => {
-      const targetDate =
-        date ||
-        (() => {
-          // Use IST date string
-          const istOffset = 5.5 * 60 * 60 * 1000;
-          return new Date(Date.now() + istOffset).toISOString().split('T')[0];
-        })();
-      // For @db.Date columns, Prisma uses midnight UTC internally
-      const todayDate = new Date(targetDate + 'T00:00:00.000Z');
-
       // Build loan filter
       const loanWhere: Prisma.LoanWhereInput = {
         organizationId,
@@ -193,6 +210,14 @@ export class CollectionsService {
         'Payment must be positive with at most two decimal places',
       );
     }
+    const collectionDate = this.parseCalendarDate(
+      dto.collectionDate,
+      'collectionDate',
+    );
+    const collectedAt = new Date(dto.collectedAt);
+    if (!Number.isFinite(collectedAt.getTime())) {
+      throw new BadRequestException('Invalid collectedAt timestamp');
+    }
     const result = await this.tenantPrisma.run(
       organizationId,
       async (tx) => {
@@ -270,8 +295,8 @@ export class CollectionsService {
             customerId: loan.customer.id,
             collectedById: staffId,
             amount: dto.amount,
-            collectionDate: new Date(dto.collectionDate),
-            collectedAt: new Date(dto.collectedAt),
+            collectionDate,
+            collectedAt,
             collectionMethod: dto.collectionMethod,
             receiptNumber,
             latitude: dto.latitude,
@@ -414,6 +439,15 @@ export class CollectionsService {
       if (!collection) {
         throw new NotFoundException('Collection not found or already reversed');
       }
+      const loan = await tx.loan.findFirst({
+        where: { id: collection.loanId, organizationId },
+        select: { status: true },
+      });
+      if (loan?.status === 'written_off') {
+        throw new BadRequestException(
+          'Cannot reverse a payment on a written-off loan',
+        );
+      }
       if (collection.notes === 'Pre-closure payment') {
         throw new BadRequestException(
           'Early-closure payments require a settlement adjustment, not a regular reversal',
@@ -483,9 +517,33 @@ export class CollectionsService {
       (user.role === 'branch_manager' && !user.branchId)
     )
       throw new ForbiddenException('Scoped staff access is required');
-    const page = parseInt(query.page || '1', 10);
-    const limit = parseInt(query.limit || '20', 10);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new BadRequestException('Invalid pagination parameters');
+    }
     const skip = (page - 1) * limit;
+
+    let parsedDateFrom: Date | undefined;
+    let parsedDateTo: Date | undefined;
+    if (query.dateFrom !== undefined) {
+      parsedDateFrom = new Date(query.dateFrom);
+      if (!Number.isFinite(parsedDateFrom.getTime())) {
+        throw new BadRequestException('Invalid dateFrom filter');
+      }
+    }
+    if (query.dateTo !== undefined) {
+      parsedDateTo = new Date(query.dateTo);
+      if (!Number.isFinite(parsedDateTo.getTime())) {
+        throw new BadRequestException('Invalid dateTo filter');
+      }
+    }
 
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const where: Prisma.CollectionWhereInput = { organizationId };
@@ -500,10 +558,10 @@ export class CollectionsService {
         where.collectedById = query.agentId;
       }
 
-      if (query.dateFrom || query.dateTo) {
+      if (parsedDateFrom || parsedDateTo) {
         where.collectionDate = {
-          ...(query.dateFrom ? { gte: new Date(query.dateFrom) } : {}),
-          ...(query.dateTo ? { lte: new Date(query.dateTo) } : {}),
+          ...(parsedDateFrom ? { gte: parsedDateFrom } : {}),
+          ...(parsedDateTo ? { lte: parsedDateTo } : {}),
         };
       }
 

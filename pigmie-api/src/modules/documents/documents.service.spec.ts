@@ -1,28 +1,36 @@
+jest.mock('../../common/utils/jwks-verifier.util', () => ({
+  verifySupabaseToken: jest.fn(),
+}));
 import { DocumentsService } from './documents.service';
+import { DocumentsController } from './documents.controller';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import {
   BadRequestException,
   ForbiddenException,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DocumentRelatedTypeEnum } from './dto/document.dto';
+import { AUDIT_ACTION_KEY } from '../../common/decorators/audit-action.decorator';
 
 const createSignedUploadUrl = jest.fn();
 const createSignedUrl = jest.fn();
 const info = jest.fn();
+const remove = jest.fn();
 const getBucket = jest.fn();
 jest.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     storage: {
       getBucket,
-      from: () => ({ createSignedUploadUrl, createSignedUrl, info }),
+      from: () => ({ createSignedUploadUrl, createSignedUrl, info, remove }),
     },
   }),
 }));
 const entityId = '00000000-0000-4000-8000-000000000001';
+const docId = '00000000-0000-4000-8000-000000000002';
 const dto = {
   relatedEntityType: DocumentRelatedTypeEnum.customer,
   relatedEntityId: entityId,
@@ -49,6 +57,7 @@ function harness() {
     data: { size: 2048, contentType: 'application/pdf' },
     error: null,
   });
+  remove.mockReset().mockResolvedValue({ data: [], error: null });
   const tx = {
     $executeRaw: jest.fn().mockResolvedValue(1),
     staff: {
@@ -66,16 +75,25 @@ function harness() {
           args.where?.filePath
             ? null
             : {
-                id: 'doc',
+                id: docId,
                 organizationId: 'org',
                 relatedEntityType: 'customer',
                 relatedEntityId: entityId,
                 filePath: path,
+                fileSizeBytes: 2048n,
               },
         ),
       findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockResolvedValue({ id: 'doc' }),
-      delete: jest.fn().mockResolvedValue({ id: 'doc' }),
+      create: jest.fn().mockResolvedValue({
+        id: docId,
+        fileSizeBytes: 2048n,
+      }),
+      delete: jest.fn().mockResolvedValue({
+        id: docId,
+        relatedEntityId: entityId,
+        filePath: path,
+        fileSizeBytes: 2048n,
+      }),
     },
   };
   const tenant = {
@@ -139,7 +157,7 @@ describe('Document record authorization and paths', () => {
       role: 'branch_manager',
       branchId: 'current',
     });
-    await service.getSignedDownloadUrl('org', 'doc', 'manager');
+    await service.getSignedDownloadUrl('org', docId, 'manager');
     expect(tx.customer.findFirst).toHaveBeenCalledWith({
       where: { id: entityId, organizationId: 'org', branchId: 'current' },
       select: { id: true },
@@ -149,7 +167,7 @@ describe('Document record authorization and paths', () => {
     const { service, tx } = harness();
     tx.staff.findFirst.mockResolvedValue(null);
     await expect(
-      service.getSignedDownloadUrl('org', 'doc', 'agent'),
+      service.getSignedDownloadUrl('org', docId, 'agent'),
     ).rejects.toThrow(ForbiddenException);
     tx.staff.findFirst.mockResolvedValue({
       role: 'branch_manager',
@@ -170,7 +188,7 @@ describe('Document record authorization and paths', () => {
       service.getUploadUrl('org', 'accountant', dto),
     ).rejects.toThrow(ForbiddenException);
     tx.staff.findFirst.mockResolvedValue({ role: 'agent', branchId: 'branch' });
-    await expect(service.delete('org', 'doc', 'agent')).rejects.toThrow(
+    await expect(service.delete('org', docId, 'agent')).rejects.toThrow(
       ForbiddenException,
     );
     expect(tx.document.delete).not.toHaveBeenCalled();
@@ -206,7 +224,7 @@ describe('Document record authorization and paths', () => {
       filePath: `org/customer/${entityId}/../file.pdf`,
     });
     await expect(
-      service.getSignedDownloadUrl('org', 'doc', 'agent'),
+      service.getSignedDownloadUrl('org', docId, 'agent'),
     ).rejects.toThrow(BadRequestException);
     expect(createSignedUrl).not.toHaveBeenCalled();
     expect(tx.document.create).not.toHaveBeenCalled();
@@ -253,21 +271,25 @@ describe('Document record authorization and paths', () => {
   it('makes an owned registration retry idempotent without creating another document', async () => {
     const { service, tx } = harness();
     const existing = {
-      id: 'doc',
+      id: docId,
       organizationId: 'org',
       relatedEntityType: 'customer',
       relatedEntityId: entityId,
       filePath: path,
+      fileSizeBytes: 2048n,
       uploadedById: 'agent',
       documentType: dto.documentType,
     };
     tx.document.findFirst.mockResolvedValue(existing);
-    expect(
-      await service.registerDocument('org', 'agent', {
-        ...dto,
-        filePath: path,
-      }),
-    ).toBe(existing);
+    const result = await service.registerDocument('org', 'agent', {
+      ...dto,
+      filePath: path,
+    });
+    expect(result).toEqual({
+      ...existing,
+      fileSizeBytes: 2048,
+    });
+    expect(() => JSON.stringify(result)).not.toThrow();
     expect(tx.document.create).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
   });
@@ -288,7 +310,7 @@ describe('Document record authorization and paths', () => {
       new Error('Synthetic private provider diagnostic'),
     );
     await expect(
-      service.getSignedDownloadUrl('org', 'doc', 'agent'),
+      service.getSignedDownloadUrl('org', docId, 'agent'),
     ).rejects.toThrow('Unable to authorize document download');
   });
   it('rejects unknown entity types and malformed identifiers', async () => {
@@ -299,5 +321,74 @@ describe('Document record authorization and paths', () => {
     await expect(
       service.findByEntity('org', 'customer', 'forged', 'agent'),
     ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.getSignedDownloadUrl('org', 'not-a-uuid', 'agent'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(service.delete('org', 'not-a-uuid', 'agent')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+  it('serializes BigInt fileSizeBytes to safe numbers across read, write, and delete paths', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      role: 'org_admin',
+      branchId: null,
+    });
+    const registered = await service.registerDocument('org', 'agent', {
+      ...dto,
+      filePath: path,
+    });
+    expect(registered.fileSizeBytes).toBe(2048);
+    expect(() => JSON.stringify(registered)).not.toThrow();
+
+    tx.document.findMany.mockResolvedValue([
+      {
+        id: docId,
+        filePath: path,
+        fileSizeBytes: 4096n,
+      },
+    ]);
+    const listed = await service.findByEntity(
+      'org',
+      'customer',
+      entityId,
+      'agent',
+    );
+    expect(listed[0].fileSizeBytes).toBe(4096);
+    expect(() => JSON.stringify(listed)).not.toThrow();
+
+    const download = await service.getSignedDownloadUrl('org', docId, 'agent');
+    expect(download.document.fileSizeBytes).toBe(2048);
+    expect(() => JSON.stringify(download)).not.toThrow();
+
+    const deleted = await service.delete('org', docId, 'agent');
+    expect(deleted.fileSizeBytes).toBe(2048);
+    expect(() => JSON.stringify(deleted)).not.toThrow();
+    expect(remove).toHaveBeenCalledWith([path]);
+  });
+  it('completes delete cleanly even if orphaned storage cleanup fails and exposes delete audit metadata', async () => {
+    const { service, tx } = harness();
+    tx.staff.findFirst.mockResolvedValue({
+      role: 'branch_manager',
+      branchId: 'branch',
+    });
+    const warnSpy = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      remove.mockRejectedValueOnce(new Error('Storage temporary error'));
+      const deleted = await service.delete('org', docId, 'manager');
+      expect(deleted.id).toBe(docId);
+      expect(deleted.fileSizeBytes).toBe(2048);
+    } finally {
+      warnSpy.mockRestore();
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(
+      DocumentsController.prototype,
+      'deleteDocument',
+    );
+    expect(
+      Reflect.getMetadata(AUDIT_ACTION_KEY, descriptor?.value as object),
+    ).toBe('document.delete');
   });
 });

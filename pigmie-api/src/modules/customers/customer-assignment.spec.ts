@@ -1,15 +1,24 @@
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({})),
 }));
+jest.mock('../../common/utils/jwks-verifier.util', () => ({
+  verifySupabaseToken: jest.fn(),
+}));
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CustomersService } from './customers.service';
+import { CustomersController } from './customers.controller';
+import { CustomerPdfService } from './customer-pdf.service';
 import { QueryCustomerDto } from './dto/query-customer.dto';
+import { CreateCustomerDto } from './dto/create-customer.dto';
+import { UpdateCustomerDto } from './dto/update-customer.dto';
+import { BulkCreateCustomerDto } from './dto/customer.dto';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { EncryptionService } from '../../services/encryption.service';
 import { StaffUser } from '../../common/types/request-user.type';
+import type { Response } from 'express';
 
 describe('Customer write assignment boundaries', () => {
   const actor: StaffUser = {
@@ -29,8 +38,12 @@ describe('Customer write assignment boundaries', () => {
   const update = jest.fn();
   const updateLoans = jest.fn();
   const groupBy = jest.fn();
+  const findLoans = jest.fn();
+  const executeRaw = jest
+    .fn<Promise<number>, [TemplateStringsArray, ...unknown[]]>()
+    .mockResolvedValue(1);
   const tx = {
-    $executeRaw: jest.fn().mockResolvedValue(1),
+    $executeRaw: executeRaw,
     customer: {
       findUnique: findCustomer,
       findMany: findManyCustomers,
@@ -42,7 +55,7 @@ describe('Customer write assignment boundaries', () => {
     },
     staff: { findUnique: findStaff, findFirst: findStaff },
     branch: { findFirst: findBranch },
-    loan: { updateMany: updateLoans },
+    loan: { updateMany: updateLoans, findMany: findLoans },
   } as unknown as Prisma.TransactionClient;
   let service: CustomersService;
 
@@ -115,6 +128,8 @@ describe('Customer write assignment boundaries', () => {
     groupBy.mockResolvedValue([]);
     findManyCustomers.mockResolvedValue([]);
     countCustomers.mockResolvedValue(0);
+    findLoans.mockResolvedValue([]);
+    executeRaw.mockResolvedValue(1);
   });
   it('assigns agent-created customers to the actor and their branch by default', async () => {
     await service.create(
@@ -280,7 +295,9 @@ describe('Customer write assignment boundaries', () => {
       where: {
         customerId: 'customer',
         organizationId: 'org',
-        status: { in: ['pending_approval', 'active', 'approved'] },
+        status: {
+          in: ['pending_approval', 'active', 'approved', 'defaulted'],
+        },
       },
       data: { assignedAgentId: 'new-agent' },
     });
@@ -391,5 +408,204 @@ describe('Customer write assignment boundaries', () => {
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(findManyCustomers).not.toHaveBeenCalled();
+  });
+
+  it('parses YYYY-MM-DD dateOfBirth to UTC Date in create, update, and bulkCreate and rejects invalid dates', async () => {
+    await service.create(
+      'org',
+      { fullName: 'Sample', phone: '9876543210', dateOfBirth: '1992-05-14' },
+      actor,
+    );
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        dateOfBirth: new Date('1992-05-14T00:00:00.000Z'),
+      },
+    });
+
+    await service.update(
+      'org',
+      'customer',
+      { dateOfBirth: '1993-08-20' },
+      actor,
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'customer', organizationId: 'org' },
+      data: { dateOfBirth: new Date('1993-08-20T00:00:00.000Z') },
+    });
+
+    await service.bulkCreate(
+      'org',
+      {
+        customers: [
+          {
+            fullName: 'Sample',
+            phone: '9876543210',
+            dateOfBirth: '1990-01-02',
+          },
+        ],
+      },
+      { ...actor, role: 'org_admin' },
+    );
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          dateOfBirth: new Date('1990-01-02T00:00:00.000Z'),
+        }),
+      ],
+    });
+
+    await expect(
+      service.create(
+        'org',
+        { fullName: 'Bad', phone: '9876543210', dateOfBirth: '1990-02-30' },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.update(
+        'org',
+        'customer',
+        { dateOfBirth: '1990-01-01T00:00:00Z' },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('forbids agents from changing isActive and disables portalAccessEnabled when admins deactivate', async () => {
+    await expect(
+      service.update('org', 'customer', { isActive: false }, actor),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+
+    findStaff.mockResolvedValueOnce({
+      id: 'admin',
+      role: 'org_admin',
+      isActive: true,
+      branchId: null,
+    });
+    await service.update(
+      'org',
+      'customer',
+      { isActive: false },
+      { ...actor, id: 'admin', role: 'org_admin', branchId: null },
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'customer', organizationId: 'org' },
+      data: { isActive: false, portalAccessEnabled: false },
+    });
+  });
+
+  it('scopes findLoans by assignedAgentId for agents and branch for managers', async () => {
+    await service.findLoans('org', 'customer', actor);
+    expect(findLoans).toHaveBeenCalledWith({
+      where: {
+        customerId: 'customer',
+        organizationId: 'org',
+        assignedAgentId: 'agent',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    await service.findLoans('org', 'customer', {
+      ...actor,
+      role: 'branch_manager',
+      branchId: 'branch-1',
+    });
+    expect(findLoans).toHaveBeenLastCalledWith({
+      where: {
+        customerId: 'customer',
+        organizationId: 'org',
+        customer: { branchId: 'branch-1' },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  });
+
+  it('checks active branch with FOR SHARE during assignment validation', async () => {
+    await service.create(
+      'org',
+      {
+        fullName: 'Sample',
+        phone: '9876543210',
+        branchId: '00000000-0000-4000-8000-000000000010',
+      },
+      { ...actor, role: 'org_admin' },
+    );
+    expect(findBranch).toHaveBeenCalledWith({
+      where: {
+        id: '00000000-0000-4000-8000-000000000010',
+        organizationId: 'org',
+        isActive: true,
+      },
+      select: { id: true },
+    });
+    expect(
+      executeRaw.mock.calls.some((call) =>
+        String(call[0].join('')).includes('FROM branches'),
+      ),
+    ).toBe(true);
+  });
+
+  it('validates UpdateCustomerDto email, strict dateOfBirth, and BulkCreateCustomerDto bounds', async () => {
+    expect(
+      await validate(
+        plainToInstance(UpdateCustomerDto, { email: 'not-an-email' }),
+      ),
+    ).not.toHaveLength(0);
+    expect(
+      await validate(
+        plainToInstance(CreateCustomerDto, {
+          fullName: 'Alice',
+          phone: '9876543210',
+          dateOfBirth: '1990-02-30',
+        }),
+      ),
+    ).not.toHaveLength(0);
+    expect(
+      await validate(plainToInstance(BulkCreateCustomerDto, { customers: [] })),
+    ).not.toHaveLength(0);
+    const overMax = Array.from({ length: 101 }, (_, i) => ({
+      fullName: `Cust ${i}`,
+      phone: '9876543210',
+    }));
+    expect(
+      await validate(
+        plainToInstance(BulkCreateCustomerDto, { customers: overMax }),
+      ),
+    ).not.toHaveLength(0);
+  });
+
+  it('sanitizes non-Latin-1 and control characters in passbook Content-Disposition header', async () => {
+    const findOneMock = jest.fn().mockResolvedValue({
+      id: 'cust-1',
+      fullName: 'राजू कुमार "Test"\r\nX-Injected: 1',
+    });
+    const generatePassbook = jest
+      .fn()
+      .mockResolvedValue(Buffer.from('%PDF-1.4'));
+    const controller = new CustomersController(
+      { findOne: findOneMock } as unknown as CustomersService,
+      { generatePassbook } as unknown as CustomerPdfService,
+    );
+    const headers: Record<string, unknown> = {};
+    const res = {
+      set: jest.fn((next: Record<string, unknown>) =>
+        Object.assign(headers, next),
+      ),
+      end: jest.fn(),
+    } as unknown as Response;
+
+    await controller.downloadPassbook('cust-1', actor, res);
+    expect(findOneMock).toHaveBeenCalledTimes(1);
+    const cd = String(headers['Content-Disposition']);
+    expect(cd).toContain('attachment; filename="passbook-');
+    expect(cd).toContain("filename*=UTF-8''");
+    expect(
+      Array.from(cd).every(
+        (ch) => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) <= 0x7e,
+      ),
+    ).toBe(true);
+    expect(cd).not.toContain('\r');
+    expect(cd).not.toContain('\n');
   });
 });

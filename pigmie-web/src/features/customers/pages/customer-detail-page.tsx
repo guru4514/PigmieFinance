@@ -131,7 +131,9 @@ export const CustomerDetailPage = () => {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <SmsDialog customerName={customer.fullName} customerPhone={customer.phone} />
+          <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+            <SmsDialog customerName={customer.fullName} customerPhone={customer.phone} />
+          </RoleGate>
           <Button 
             variant="outline" 
             className="border-border text-foreground/80 hover:bg-muted hover:text-foreground"

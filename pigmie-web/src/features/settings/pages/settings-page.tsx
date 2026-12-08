@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -18,20 +17,25 @@ import { useAuth } from '@/shared/hooks/use-auth';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { useTranslation } from 'react-i18next';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
-import { buildPasswordResetRedirect, executeGlobalSignOut } from '../lib/settings-contract';
-
-const organizationSchema = z.object({
-  name: z.string().min(2, 'Organization name is required'),
-  contactEmail: z.string().email('Invalid email address').optional().or(z.literal('')),
-  contactPhone: z.string().optional().or(z.literal('')),
-});
-
-type OrganizationFormValues = z.infer<typeof organizationSchema>;
+import {
+  buildOrganizationUpdatePayload,
+  buildPasswordResetRedirect,
+  executeGlobalSignOut,
+  organizationProfileSchema,
+  type OrganizationProfileFormValues,
+  type OrganizationUpdatePayload,
+} from '../lib/settings-contract';
 
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
-    const data = error.response?.data as { error?: { message?: string }; message?: string } | undefined;
-    return data?.error?.message || data?.message || fallback;
+    const data = error.response?.data as { error?: { message?: unknown }; message?: unknown } | undefined;
+    const msg = data?.error?.message ?? data?.message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+    if (Array.isArray(msg)) {
+      const parts = msg.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      if (parts.length > 0) return parts.join(', ');
+    }
+    return fallback;
   }
   if (error instanceof Error && error.message) {
     return error.message;
@@ -91,8 +95,8 @@ export function SettingsPage() {
     },
   });
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<OrganizationFormValues>({
-    resolver: zodResolver(organizationSchema),
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<OrganizationProfileFormValues>({
+    resolver: zodResolver(organizationProfileSchema),
     defaultValues: {
       name: '',
       contactEmail: '',
@@ -111,7 +115,7 @@ export function SettingsPage() {
   }, [orgData, reset]);
 
   const updateMutation = useMutation({
-    mutationFn: async (data: OrganizationFormValues) => {
+    mutationFn: async (data: OrganizationUpdatePayload) => {
       const res = await apiClient.patch('/organizations/me', data);
       return res.data;
     },
@@ -124,8 +128,8 @@ export function SettingsPage() {
     },
   });
 
-  const onSubmit = (data: OrganizationFormValues) => {
-    updateMutation.mutate(data);
+  const onSubmit = (data: OrganizationProfileFormValues) => {
+    updateMutation.mutate(buildOrganizationUpdatePayload(data));
   };
 
   return (
@@ -190,7 +194,7 @@ export function SettingsPage() {
                         {...register('name')}
                         className="bg-muted border-border"
                       />
-                      {errors.name && <p className="text-sm text-red-500">{errors.name.message}</p>}
+                      {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
                     </div>
                     <div className="space-y-2">
                       <label htmlFor="org-support-email" className="text-sm font-medium text-foreground">Support Email</label>
@@ -200,7 +204,7 @@ export function SettingsPage() {
                         type="email"
                         className="bg-muted border-border"
                       />
-                      {errors.contactEmail && <p className="text-sm text-red-500">{errors.contactEmail.message}</p>}
+                      {errors.contactEmail && <p className="text-sm text-destructive">{errors.contactEmail.message}</p>}
                     </div>
                     <div className="space-y-2">
                       <label htmlFor="org-contact-phone" className="text-sm font-medium text-foreground">Contact Number</label>
@@ -210,7 +214,7 @@ export function SettingsPage() {
                         type="tel"
                         className="bg-muted border-border"
                       />
-                      {errors.contactPhone && <p className="text-sm text-red-500">{errors.contactPhone.message}</p>}
+                      {errors.contactPhone && <p className="text-sm text-destructive">{errors.contactPhone.message}</p>}
                     </div>
 
                     <div className="pt-4 flex justify-end">
@@ -257,7 +261,7 @@ export function SettingsPage() {
                         </p>
                       </div>
                     </div>
-                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/30 shrink-0">
+                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 shrink-0">
                       Enabled
                     </Badge>
                   </div>
@@ -323,7 +327,7 @@ export function SettingsPage() {
                   </Button>
                 </div>
 
-                <div className="h-px bg-muted" />
+                <div className="h-px bg-border" />
 
                 <div className="space-y-4">
                   <div>
@@ -337,7 +341,7 @@ export function SettingsPage() {
                   <p className="text-xs text-muted-foreground">To replace a lost authenticator, contact your organization administrator for account recovery.</p>
                 </div>
 
-                <div className="h-px bg-muted" />
+                <div className="h-px bg-border" />
 
                 <div className="space-y-4">
                   <div>

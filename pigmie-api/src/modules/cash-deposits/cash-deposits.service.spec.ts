@@ -423,4 +423,30 @@ describe('Cash deposit scope and verification', () => {
     expect(tx.cashDeposit.groupBy).not.toHaveBeenCalled();
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
+
+  it('bounds findAll pagination with default 50, max 100, and deterministic ordering', async () => {
+    const { service, tx } = harness();
+    await service.findAll('org', {}, agent);
+    expect(tx.cashDeposit.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        skip: 0,
+        take: 50,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+
+    await service.findAll(
+      'org',
+      { page: 2, limit: 500 } as unknown as Parameters<
+        CashDepositsService['findAll']
+      >[1],
+      agent,
+    );
+    expect(tx.cashDeposit.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        skip: 100,
+        take: 100,
+      }),
+    );
+  });
 });

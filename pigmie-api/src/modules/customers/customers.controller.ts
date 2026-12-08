@@ -201,7 +201,7 @@ export class CustomersController {
   ) {
     if (user.type !== 'staff')
       throw new ForbiddenException('Only staff can access this endpoint');
-    return this.customersService.findLoans(user.organizationId, id);
+    return this.customersService.findLoans(user.organizationId, id, user);
   }
 
   @Post(':id/portal-access')
@@ -248,14 +248,6 @@ export class CustomersController {
     if (user.type !== 'staff')
       throw new ForbiddenException('Only staff can access this endpoint');
 
-    // First ensure the staff member can access this customer
-    await this.customersService.findOne(
-      user.organizationId,
-      id,
-      user.role,
-      user.id,
-    );
-
     const customer = await this.customersService.findOne(
       user.organizationId,
       id,
@@ -267,9 +259,42 @@ export class CustomersController {
       user.organizationId,
     );
 
+    const rawName = customer.fullName ?? 'customer';
+    const asciiOnly = Array.from(rawName.normalize('NFKD'))
+      .filter((ch) => {
+        const code = ch.charCodeAt(0);
+        return code >= 0x20 && code <= 0x7e;
+      })
+      .join('');
+    const asciiName =
+      asciiOnly
+        .replace(/[^A-Za-z0-9._-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80) || 'customer';
+    const utf8Safe = Array.from(rawName)
+      .filter((ch) => {
+        const code = ch.charCodeAt(0);
+        return (
+          code >= 0x20 &&
+          code !== 0x7f &&
+          ch !== '/' &&
+          ch !== '\\' &&
+          ch !== '"'
+        );
+      })
+      .join('')
+      .replace(/\s+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 80);
+    const utf8Name = utf8Safe || asciiName;
+    const encodedUtf8 = encodeURIComponent(`passbook-${utf8Name}.pdf`).replace(
+      /[!'()*]/g,
+      (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename=passbook-${customer.fullName.replace(/\s+/g, '_')}.pdf`,
+      'Content-Disposition': `attachment; filename="passbook-${asciiName}.pdf"; filename*=UTF-8''${encodedUtf8}`,
       'Content-Length': pdfBuffer.length,
     });
 

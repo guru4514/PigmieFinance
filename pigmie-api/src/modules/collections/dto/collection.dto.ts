@@ -1,14 +1,20 @@
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
   IsUUID,
   IsNumber,
   IsPositive,
   IsDateString,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsLatitude,
   IsLongitude,
   IsArray,
+  Matches,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -26,7 +32,8 @@ export class CreateCollectionDto {
   @IsPositive()
   amount: number;
 
-  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
   collectionDate: string;
 
   @IsDateString()
@@ -54,6 +61,8 @@ export class CreateCollectionDto {
 
 export class SyncCollectionsDto {
   @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => CreateCollectionDto)
   collections: CreateCollectionDto[];
@@ -62,6 +71,13 @@ export class SyncCollectionsDto {
 export class ReverseCollectionDto {
   @IsString()
   reason: string;
+}
+
+export class DueDateQueryDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  date?: string;
 }
 
 export class QueryCollectionDto {
@@ -74,18 +90,23 @@ export class QueryCollectionDto {
   agentId?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   dateFrom?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   dateTo?: string;
 
   @IsOptional()
-  @IsString()
-  page?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
 
   @IsOptional()
-  @IsString()
-  limit?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number = 20;
 }

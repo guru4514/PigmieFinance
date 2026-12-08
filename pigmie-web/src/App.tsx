@@ -88,7 +88,10 @@ export function App() {
 
   // Keep the local onboarding form mounted while authentication changes. Private
   // queries are still cleared; organization submission separately binds its account.
-  if (cacheOwner !== authUserId && pathname !== '/signup') return <LoadingScreen />;
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+  if (cacheOwner !== authUserId && normalizedPath !== '/signup' && normalizedPath !== '/onboarding') {
+    return <LoadingScreen />;
+  }
   return (
     <>
     <Routes>

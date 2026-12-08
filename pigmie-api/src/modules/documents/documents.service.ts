@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   ServiceUnavailableException,
+  Logger,
 } from '@nestjs/common';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { createClient } from '@supabase/supabase-js';
@@ -15,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger(DocumentsService.name);
   private supabaseAdmin: ReturnType<typeof createClient>;
   constructor(
     private tenantPrisma: TenantPrismaService,
@@ -53,18 +55,43 @@ export class DocumentsService {
       throw new BadRequestException('Invalid document entity type');
     return type;
   }
-  private path(
+  private isSafePath(
     organizationId: string,
     type: DocumentRelatedType,
     id: string,
     filePath: string,
   ) {
     const prefix = `${organizationId}/${type}/${id}/`;
-    if (
-      !filePath.startsWith(prefix) ||
-      !this.safeName(filePath.slice(prefix.length), 240)
-    )
+    return (
+      filePath.startsWith(prefix) &&
+      this.safeName(filePath.slice(prefix.length), 240)
+    );
+  }
+  private path(
+    organizationId: string,
+    type: DocumentRelatedType,
+    id: string,
+    filePath: string,
+  ) {
+    if (!this.isSafePath(organizationId, type, id, filePath))
       throw new BadRequestException('Invalid document path');
+  }
+  private serializeDocument<
+    T extends { fileSizeBytes?: bigint | number | null },
+  >(doc: T): Omit<T, 'fileSizeBytes'> & { fileSizeBytes: number | null } {
+    let fileSizeBytes: number | null = null;
+    if (typeof doc.fileSizeBytes === 'bigint') {
+      if (
+        doc.fileSizeBytes < 0n ||
+        doc.fileSizeBytes > BigInt(Number.MAX_SAFE_INTEGER)
+      ) {
+        throw new BadRequestException('Document file size is out of range');
+      }
+      fileSizeBytes = Number(doc.fileSizeBytes);
+    } else if (typeof doc.fileSizeBytes === 'number') {
+      fileSizeBytes = doc.fileSizeBytes;
+    }
+    return { ...doc, fileSizeBytes };
   }
   private safeName(value: string, limit: number) {
     return (
@@ -222,7 +249,7 @@ export class DocumentsService {
             throw new BadRequestException(
               'Document path is already registered',
             );
-          return existing;
+          return this.serializeDocument(existing);
         }
         let object: { size: number; mimeType: string };
         await this.requirePrivateBucket(type);
@@ -267,7 +294,7 @@ export class DocumentsService {
           throw new BadRequestException(
             'Collection evidence must be a supported image up to 10 MB',
           );
-        return tx.document.create({
+        const created = await tx.document.create({
           data: {
             organizationId,
             relatedEntityType: type,
@@ -279,6 +306,7 @@ export class DocumentsService {
             uploadedById: staffId,
           },
         });
+        return this.serializeDocument(created);
       },
       { timeout: 30000 },
     );
@@ -288,6 +316,8 @@ export class DocumentsService {
     documentId: string,
     staffId: string,
   ) {
+    if (!isUUID(documentId))
+      throw new BadRequestException('Invalid document identifier');
     return this.tenantPrisma.run(
       organizationId,
       async (tx) => {
@@ -315,7 +345,10 @@ export class DocumentsService {
             .from(this.bucket(type))
             .createSignedUrl(document.filePath, 300);
           if (error || !data) throw new Error('Storage signing failed');
-          return { signedUrl: data.signedUrl, document };
+          return {
+            signedUrl: data.signedUrl,
+            document: this.serializeDocument(document),
+          };
         } catch {
           throw new ServiceUnavailableException(
             'Unable to authorize document download',
@@ -332,9 +365,11 @@ export class DocumentsService {
     staffId: string,
   ) {
     const type = this.entityType(entityType);
+    if (!isUUID(entityId))
+      throw new BadRequestException('Invalid document entity identifier');
     return this.tenantPrisma.run(organizationId, async (tx) => {
       await this.authorize(tx, organizationId, staffId, type, entityId);
-      return tx.document.findMany({
+      const docs = await tx.document.findMany({
         where: {
           organizationId,
           relatedEntityType: type,
@@ -343,24 +378,59 @@ export class DocumentsService {
         orderBy: { createdAt: 'desc' },
         include: { uploadedBy: { select: { id: true, fullName: true } } },
       });
+      return docs.map((doc) => this.serializeDocument(doc));
     });
   }
   async delete(organizationId: string, id: string, staffId: string) {
-    return this.tenantPrisma.run(organizationId, async (tx) => {
+    if (!isUUID(id))
+      throw new BadRequestException('Invalid document identifier');
+    const result = await this.tenantPrisma.run(organizationId, async (tx) => {
       const doc = await tx.document.findFirst({
         where: { id, organizationId },
       });
       if (!doc) throw new NotFoundException('Document not found');
+      const type = this.entityType(doc.relatedEntityType);
       await this.authorize(
         tx,
         organizationId,
         staffId,
-        this.entityType(doc.relatedEntityType),
+        type,
         doc.relatedEntityId,
         false,
         true,
       );
-      return tx.document.delete({ where: { id, organizationId } });
+      const deleted = await tx.document.delete({
+        where: { id, organizationId },
+      });
+      return { deleted, type };
     });
+
+    // Remove the storage object only after DB deletion commits; never fail the request on storage cleanup.
+    if (
+      this.isSafePath(
+        organizationId,
+        result.type,
+        result.deleted.relatedEntityId,
+        result.deleted.filePath,
+      )
+    ) {
+      try {
+        const bucketClient = this.supabaseAdmin.storage.from(
+          this.bucket(result.type),
+        );
+        if (typeof bucketClient.remove === 'function') {
+          const { error } = await bucketClient.remove([
+            result.deleted.filePath,
+          ]);
+          if (error) {
+            this.logger.warn('Failed to remove orphaned storage document');
+          }
+        }
+      } catch {
+        this.logger.warn('Failed to remove orphaned storage document');
+      }
+    }
+
+    return this.serializeDocument(result.deleted);
   }
 }

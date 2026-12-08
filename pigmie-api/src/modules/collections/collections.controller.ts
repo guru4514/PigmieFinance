@@ -25,6 +25,7 @@ import {
   SyncCollectionsDto,
   ReverseCollectionDto,
   QueryCollectionDto,
+  DueDateQueryDto,
 } from './dto/collection.dto';
 
 @Controller('collections')
@@ -37,18 +38,26 @@ export class CollectionsController {
   @Roles('agent')
   async getOfflineAssigned(
     @CurrentUser() user: AuthenticatedUser,
-    @Query('date') date?: string,
+    @Query() query: DueDateQueryDto,
   ) {
-    return this.collectionsService.getDueToday(user.organizationId, user, date);
+    return this.collectionsService.getDueToday(
+      user.organizationId,
+      user,
+      query.date,
+    );
   }
 
   @Get('due-today')
   @Roles('org_admin', 'branch_manager', 'agent', 'accountant')
   async getDueToday(
     @CurrentUser() user: AuthenticatedUser,
-    @Query('date') date?: string,
+    @Query() query: DueDateQueryDto,
   ) {
-    return this.collectionsService.getDueToday(user.organizationId, user, date);
+    return this.collectionsService.getDueToday(
+      user.organizationId,
+      user,
+      query.date,
+    );
   }
 
   @Get()

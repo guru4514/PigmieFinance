@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
@@ -12,6 +17,7 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
   private readonly runtimePool: Pool;
   private shutdown: Promise<void> | undefined;
   constructor() {
@@ -19,6 +25,16 @@ export class PrismaService
     const adapter = new PrismaPg(pool);
     super({ adapter });
     this.runtimePool = pool;
+    pool.on('error', (error: unknown) => {
+      const code =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof (error as { code?: unknown }).code === 'string'
+          ? (error as { code: string }).code
+          : 'unknown';
+      this.logger.error(`PostgreSQL runtime pool error (code=${code})`);
+    });
   }
 
   async onModuleInit() {

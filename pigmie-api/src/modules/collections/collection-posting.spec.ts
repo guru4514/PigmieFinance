@@ -1,5 +1,7 @@
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { CollectionsService } from './collections.service';
 import { TenantPrismaService } from '../../prisma/tenant-prisma.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -7,6 +9,8 @@ import { EmailService } from '../email/email.service';
 import {
   CreateCollectionDto,
   CollectionMethodEnum,
+  QueryCollectionDto,
+  DueDateQueryDto,
 } from './dto/collection.dto';
 
 const dto: CreateCollectionDto = {
@@ -407,5 +411,67 @@ describe('Payment posting and retry safety', () => {
       h.service.reverseCollection('org', 'collection', 'staff', 'synthetic'),
     ).rejects.toThrow('settlement reconciliation');
     expect(h.tx.collection.update).not.toHaveBeenCalled();
+  });
+  it('forbids collection reversal on written_off loans', async () => {
+    const h = harness();
+    h.actor.role = 'org_admin';
+    h.tx.collection.findFirst.mockResolvedValue(h.collection);
+    h.tx.loanSchedule.count.mockResolvedValue(0);
+    h.tx.loan.findFirst.mockResolvedValue({
+      id: dto.loanId,
+      status: 'written_off',
+      totalPayable: new Prisma.Decimal(110),
+      totalCollected: new Prisma.Decimal(0),
+      outstandingBalance: new Prisma.Decimal(110),
+      customer: { id: 'customer', email: '', fullName: 'Synthetic' },
+    } as never);
+    await expect(
+      h.service.reverseCollection('org', 'collection', 'staff', 'mistake'),
+    ).rejects.toThrow(BadRequestException);
+    expect(h.tx.collection.update).not.toHaveBeenCalled();
+    expect(h.tx.loanSchedule.update).not.toHaveBeenCalled();
+  });
+  it.each(['2026-01-31T10:00:00Z', '2026-02-30', 'not-a-date'])(
+    'rejects non-strict collectionDate %s at DTO and service layers',
+    async (collectionDate) => {
+      const invalidDto = plainToInstance(CreateCollectionDto, {
+        ...dto,
+        collectionDate,
+      });
+      expect(await validate(invalidDto)).not.toHaveLength(0);
+      const h = harness();
+      await expect(
+        h.service.recordCollection('org', 'staff', {
+          ...dto,
+          collectionDate,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(h.tx.$executeRaw).not.toHaveBeenCalled();
+    },
+  );
+  it('validates QueryCollectionDto pagination bounds and DueDateQueryDto dates', async () => {
+    expect(
+      await validate(
+        plainToInstance(QueryCollectionDto, { page: '1', limit: '20' }),
+      ),
+    ).toHaveLength(0);
+    for (const badQuery of [
+      { page: 'abc' },
+      { page: '0' },
+      { limit: '-1' },
+      { limit: '101' },
+    ]) {
+      expect(
+        await validate(plainToInstance(QueryCollectionDto, badQuery)),
+      ).not.toHaveLength(0);
+    }
+    expect(
+      await validate(plainToInstance(DueDateQueryDto, { date: '2026-10-15' })),
+    ).toHaveLength(0);
+    for (const badDate of ['2026-02-30', '2026-10-15T00:00:00Z', 'invalid']) {
+      expect(
+        await validate(plainToInstance(DueDateQueryDto, { date: badDate })),
+      ).not.toHaveLength(0);
+    }
   });
 });

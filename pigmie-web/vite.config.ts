@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackAllowlist: [/^\/app/, /^\/portal/, /^\/login$/, /^\/offline-collections$/, /^\/(setup|verify)-2fa$/],
+        navigateFallbackAllowlist: [/^\/$/, /^\/app/, /^\/portal/, /^\/login$/, /^\/signup/, /^\/onboarding/, /^\/update-password/, /^\/offline-collections$/, /^\/(setup|verify)-2fa$/],
         cleanupOutdatedCaches: true,
         importScripts: ['/push-worker.js'],
         // Business responses must never fall back to an account-independent URL cache.
@@ -42,8 +42,8 @@ export default defineConfig(({ mode }) => {
         start_url: '/app/dashboard',
         scope: '/',
         icons: [
-          { src: '/vite.svg', sizes: '192x192', type: 'image/svg+xml' },
-          { src: '/vite.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: '/favicon.svg', sizes: '192x192', type: 'image/svg+xml' },
+          { src: '/favicon.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' },
         ],
       },
     })

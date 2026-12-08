@@ -114,4 +114,19 @@ describe('Registered generic audit capture', () => {
     expect(h.create).not.toHaveBeenCalled();
     expect(h.run).not.toHaveBeenCalled();
   });
+
+  it('normalizes IPv4-mapped IPv6 and rejects malformed request IP values', async () => {
+    const h = harness();
+    h.request.ip = '::ffff:198.51.100.42';
+    await firstValueFrom(
+      h.interceptor.intercept(h.context, { handle: () => of({ id }) }),
+    );
+    expect(h.create.mock.calls[0]?.[0]?.data.ipAddress).toBe('198.51.100.42');
+
+    h.request.ip = 'malformed-ip:8080';
+    await firstValueFrom(
+      h.interceptor.intercept(h.context, { handle: () => of({ id }) }),
+    );
+    expect(h.create.mock.calls[1]?.[0]?.data.ipAddress).toBeNull();
+  });
 });

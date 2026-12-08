@@ -1,20 +1,37 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useLoanDetails, useApproveLoan, useDisburseLoan, useLoanSchedule, useMarkDefaultLoan, useRejectLoan, useWriteOffLoan } from '../hooks/use-loans';
-import { useDocuments, useUploadDocument, useDownloadDocument } from '@/features/documents/hooks/use-documents';
+import {
+  useDocuments,
+  useUploadDocument,
+  useDownloadDocument,
+  useDeleteDocument,
+  getDocumentDisplayName,
+  formatDocumentSize,
+  type DocumentRecord,
+} from '@/features/documents/hooks/use-documents';
 import { LoanStatusBadge } from '../components/loan-status-badge';
 import { LoanScheduleTable } from '../components/loan-schedule-table';
 import { RestructureLoanDialog } from '../components/restructure-loan-dialog';
 import { PreCloseLoanDialog } from '../components/pre-close-loan-dialog';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
-import { ArrowLeft, CheckCircle, AlertTriangle, FileText, Download, User, Play, RefreshCw, MessageCircle, Receipt, Upload } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog';
+import { ArrowLeft, CheckCircle, AlertTriangle, FileText, Download, User, Play, RefreshCw, MessageCircle, Receipt, Upload, Trash2, Undo, Loader2 } from 'lucide-react';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { apiClient } from '@/shared/lib/api-client';
 import { toast } from 'sonner';
 import { openWhatsApp, generateReceiptMessage } from '@/shared/lib/whatsapp';
 import { ReceiptModal, ReceiptCollection } from '@/features/collections/components/receipt-modal';
+import { CollectionReversalDialog } from '@/features/collections/components/collection-reversal-dialog';
 import { receiptDate } from '@/features/collections/lib/receipt';
 import { useTranslation } from 'react-i18next';
 import { CollectionEvidenceButton } from '@/features/collections/components/collection-evidence-button';
@@ -40,15 +57,18 @@ export const LoanDetailPage: React.FC = () => {
   const markDefaultLoan = useMarkDefaultLoan();
   
   const { data: documentsResponse, isLoading: documentsLoading } = useDocuments('loan', id || '');
-  const documents = documentsResponse || [];
+  const documents: DocumentRecord[] = documentsResponse || [];
   const uploadDocument = useUploadDocument('loan', id || '');
   const downloadDocument = useDownloadDocument();
+  const deleteDocument = useDeleteDocument('loan', id || '');
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [downloadingStatement, setDownloadingStatement] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptCollection | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [reversalCollectionId, setReversalCollectionId] = useState<string | null>(null);
+  const [docPendingDelete, setDocPendingDelete] = useState<DocumentRecord | null>(null);
 
   const handleDownloadStatement = async () => {
     if (!loan) return;
@@ -139,7 +159,7 @@ export const LoanDetailPage: React.FC = () => {
                 setReceiptModalOpen(true);
               }}
               disabled={!loan.collections?.length}
-              className="bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 border border-blue-400/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="bg-blue-500/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/25 border border-blue-500/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Receipt className="h-4 w-4" />
               View Receipt
@@ -154,7 +174,7 @@ export const LoanDetailPage: React.FC = () => {
                     ? 'No phone number available'
                     : undefined
               }
-              className="bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-400/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/40 gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <MessageCircle className="h-4 w-4" />
               Share Receipt
@@ -174,7 +194,7 @@ export const LoanDetailPage: React.FC = () => {
                 <Button 
                   onClick={() => approveLoan.mutate(loan.id)}
                   disabled={approveLoan.isPending}
-                  className="bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 gap-2"
+                  className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/40 gap-2"
                 >
                   {approveLoan.isPending ? <LoadingSpinner className="w-4 h-4" /> : <CheckCircle className="h-4 w-4" />}
                   Approve
@@ -185,7 +205,7 @@ export const LoanDetailPage: React.FC = () => {
                     if (reason) rejectLoan.mutate({ id: loan.id, reason });
                   }}
                   disabled={rejectLoan.isPending}
-                  className="bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-400/40 gap-2"
+                  className="bg-red-500/20 text-red-700 dark:text-red-300 hover:bg-red-500/30 border border-red-500/40 gap-2"
                 >
                   Reject
                 </Button>
@@ -206,7 +226,7 @@ export const LoanDetailPage: React.FC = () => {
                 <PreCloseLoanDialog
                   loanId={loan.id}
                   trigger={
-                    <Button className="bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 border border-purple-500/30 gap-2">
+                    <Button className="bg-purple-500/20 text-purple-700 dark:text-purple-400 hover:bg-purple-500/30 border border-purple-500/40 gap-2">
                       <CheckCircle className="h-4 w-4" />
                       Pre-Close
                     </Button>
@@ -215,7 +235,7 @@ export const LoanDetailPage: React.FC = () => {
                 <RestructureLoanDialog 
                   loan={loan} 
                   trigger={
-                    <Button className="bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 border border-blue-500/30 gap-2">
+                    <Button className="bg-blue-500/20 text-blue-700 dark:text-blue-400 hover:bg-blue-500/30 border border-blue-500/40 gap-2">
                       <RefreshCw className="h-4 w-4" />
                       Restructure
                     </Button>
@@ -228,7 +248,7 @@ export const LoanDetailPage: React.FC = () => {
                     }
                   }}
                   disabled={markDefaultLoan.isPending}
-                  className="bg-yellow-500/20 text-yellow-400 hover:bg-yellow-500/30 border border-yellow-500/30 gap-2"
+                  className="bg-yellow-500/20 text-amber-700 dark:text-yellow-400 hover:bg-yellow-500/30 border border-amber-500/40 gap-2"
                 >
                   {markDefaultLoan.isPending ? <LoadingSpinner className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
                   Mark Default
@@ -239,7 +259,7 @@ export const LoanDetailPage: React.FC = () => {
                     if (reason) writeOffLoan.mutate({ id: loan.id, reason });
                   }}
                   disabled={writeOffLoan.isPending}
-                  className="bg-red-500/20 text-destructive hover:bg-red-500/30 border border-red-500/30 gap-2"
+                  className="bg-red-500/20 text-red-700 dark:text-red-400 hover:bg-red-500/30 border border-red-500/40 gap-2"
                 >
                   Write Off
                 </Button>
@@ -385,9 +405,21 @@ export const LoanDetailPage: React.FC = () => {
                         <th className="pb-3 font-medium text-right">{t('audit.action')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {loan.collections.map((col: any) => (
-                        <tr key={col.id} className="hover:bg-muted transition-colors">
+                    <tbody className="divide-y divide-border">
+                      {loan.collections.map((col: {
+                        id: string;
+                        amount: number | string;
+                        collectionDate?: string | null;
+                        collectedAt?: string | null;
+                        collectionMethod?: string | null;
+                        receiptNumber?: string | null;
+                        status?: string | null;
+                        collectedBy?: { fullName?: string | null } | null;
+                      }) => {
+                        const colStatus = (col.status || 'recorded').toLowerCase();
+                        const reversible = colStatus === 'recorded' || colStatus === 'verified';
+                        return (
+                        <tr key={col.id} className="hover:bg-muted/60 transition-colors">
                           <td className="py-3 font-mono text-xs text-foreground/80">
                             <div className="flex items-center gap-2">
                               <CollectionEvidenceButton collectionId={col.id} />
@@ -402,7 +434,7 @@ export const LoanDetailPage: React.FC = () => {
                           <td className="py-3 text-foreground/80 capitalize">
                             {col.collectionMethod || 'Cash'}
                           </td>
-                          <td className="py-3 font-semibold text-emerald-400">
+                          <td className="py-3 font-semibold text-emerald-700 dark:text-emerald-400">
                             ₹{Number(col.amount || 0).toLocaleString('en-IN')}
                           </td>
                           <td className="py-3 text-muted-foreground text-xs">
@@ -410,9 +442,11 @@ export const LoanDetailPage: React.FC = () => {
                           </td>
                           <td className="py-3">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                              col.status === 'reversed'
-                                ? 'bg-red-500/20 text-destructive'
-                                : 'bg-emerald-500/20 text-emerald-400'
+                              colStatus === 'reversed'
+                                ? 'bg-red-500/20 text-red-700 dark:text-red-400'
+                                : colStatus === 'disputed'
+                                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
+                                  : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
                             }`}>
                               {(col.status || 'recorded').toUpperCase()}
                             </span>
@@ -425,13 +459,13 @@ export const LoanDetailPage: React.FC = () => {
                                 onClick={() => {
                                   setSelectedReceipt({
                                     id: col.id,
-                                    state: col.status === 'reversed' ? 'reversed' : 'confirmed',
+                                    state: colStatus === 'reversed' ? 'reversed' : 'confirmed',
                                     amount: Number(col.amount),
                                     collectionDate: col.collectionDate || col.collectedAt || '',
                                     collectionMethod: col.collectionMethod || 'cash',
                                     customerName: loan.customer?.fullName || loan.customerId,
                                     customerPhone: loan.customer?.phone || loan.customer?.phoneNumber,
-                                    loanId: loan.id,
+                                    loanId: loan.loanCode || loan.id,
                                     outstandingBalance: Number(loan.outstandingBalance ?? 0),
                                     receiptNumber: col.receiptNumber || undefined,
                                   });
@@ -454,7 +488,7 @@ export const LoanDetailPage: React.FC = () => {
                                     a.href = url;
                                     a.download = `receipt-${col.receiptNumber || col.id.slice(0,8)}.pdf`;
                                     a.click();
-                                    URL.revokeObjectURL(url);
+                                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                                   } catch {
                                     toast.error('Failed to download receipt');
                                   }
@@ -462,10 +496,24 @@ export const LoanDetailPage: React.FC = () => {
                               >
                                 <Download className="w-3.5 h-3.5" /> Download
                               </Button>
+                              <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+                                {reversible && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setReversalCollectionId(col.id)}
+                                    className="h-8 border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 gap-1.5"
+                                  >
+                                    <Undo className="h-3.5 w-3.5" />
+                                    Reverse
+                                  </Button>
+                                )}
+                              </RoleGate>
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -486,6 +534,7 @@ export const LoanDetailPage: React.FC = () => {
               <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
                 <input
                   type="file"
+                  accept="image/png,image/jpeg,image/webp,application/pdf"
                   className="hidden"
                   ref={fileInputRef}
                   onChange={(e) => {
@@ -524,30 +573,56 @@ export const LoanDetailPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {documents.map((doc: any) => (
-                  <Card key={doc.id} className="border-border bg-muted hover:bg-muted transition-colors group">
-                    <CardContent className="p-4 flex items-center justify-between">
-                      <div className="flex items-center gap-3 overflow-hidden">
-                        <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-                          <FileText className="h-5 w-5" />
+                {documents.map((doc) => {
+                  const displayName = getDocumentDisplayName(doc);
+                  const sizeLabel = formatDocumentSize(doc.fileSizeBytes ?? doc.size);
+                  return (
+                    <Card key={doc.id} className="border-border bg-card hover:bg-muted/60 transition-colors group">
+                      <CardContent className="p-4 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                          <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+                            <FileText className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground truncate">{displayName}</p>
+                            <p className="text-xs text-muted-foreground capitalize">
+                              {doc.documentType.replace(/_/g, ' ')}
+                              {sizeLabel ? ` • ${sizeLabel}` : ''}
+                              {' • '}
+                              {new Date(doc.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{doc.originalName || doc.documentType}</p>
-                          <p className="text-xs text-muted-foreground">{new Date(doc.createdAt).toLocaleDateString()}</p>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Download ${displayName}`}
+                            title={`Download ${displayName}`}
+                            onClick={() => downloadDocument.mutate(doc.id)}
+                            disabled={downloadDocument.isPending}
+                            className="text-muted-foreground hover:text-foreground rounded-full shrink-0"
+                          >
+                            {downloadDocument.isPending ? <LoadingSpinner className="w-4 h-4" /> : <Download className="h-4 w-4" />}
+                          </Button>
+                          <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Delete ${displayName}`}
+                              title={`Delete ${displayName}`}
+                              onClick={() => setDocPendingDelete(doc)}
+                              disabled={deleteDocument.isPending}
+                              className="text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-full shrink-0"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </RoleGate>
                         </div>
-                      </div>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        onClick={() => downloadDocument.mutate(doc.id)}
-                        disabled={downloadDocument.isPending}
-                        className="text-muted-foreground hover:text-foreground rounded-full shrink-0"
-                      >
-                        {downloadDocument.isPending ? <LoadingSpinner className="w-4 h-4" /> : <Download className="h-4 w-4" />}
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ))}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -559,6 +634,66 @@ export const LoanDetailPage: React.FC = () => {
         onClose={() => setReceiptModalOpen(false)}
         collection={selectedReceipt}
       />
+
+      <CollectionReversalDialog
+        collectionId={reversalCollectionId || ''}
+        open={!!reversalCollectionId}
+        onOpenChange={(open) => !open && setReversalCollectionId(null)}
+      />
+
+      <Dialog
+        open={!!docPendingDelete}
+        onOpenChange={(open) => {
+          if (!open && !deleteDocument.isPending) {
+            setDocPendingDelete(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[425px] bg-card border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle>Delete Document</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-foreground">
+                {docPendingDelete ? getDocumentDisplayName(docPendingDelete) : 'this document'}
+              </span>
+              ? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDocPendingDelete(null)}
+              disabled={deleteDocument.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={async () => {
+                if (!docPendingDelete) return;
+                try {
+                  await deleteDocument.mutateAsync(docPendingDelete.id);
+                  setDocPendingDelete(null);
+                } catch {
+                  // Error toast is handled by useDeleteDocument
+                }
+              }}
+              disabled={deleteDocument.isPending}
+            >
+              {deleteDocument.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Deleting...
+                </>
+              ) : (
+                'Delete'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

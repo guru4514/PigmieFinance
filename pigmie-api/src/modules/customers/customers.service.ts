@@ -162,11 +162,30 @@ export class CustomersService {
     });
   }
 
+  private parseDateOfBirth(dateOfBirth?: string): Date | undefined {
+    if (dateOfBirth === undefined) return undefined;
+    if (
+      typeof dateOfBirth !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)
+    ) {
+      throw new BadRequestException('dateOfBirth must use YYYY-MM-DD format');
+    }
+    const parsed = new Date(`${dateOfBirth}T00:00:00.000Z`);
+    if (
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== dateOfBirth
+    ) {
+      throw new BadRequestException('Invalid dateOfBirth');
+    }
+    return parsed;
+  }
+
   async create(
     organizationId: string,
     dto: CreateCustomerDto,
     user: StaffUser,
   ) {
+    const parsedDob = this.parseDateOfBirth(dto.dateOfBirth);
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const assignment = await this.validateAssignment(
         tx,
@@ -174,7 +193,8 @@ export class CustomersService {
         dto,
         user,
       );
-      const { idProofNumber, ...dataToSave } = dto;
+      const { idProofNumber, dateOfBirth: _dob, ...dataToSave } = dto;
+      void _dob;
       let idProofNumberEncrypted = null;
       if (idProofNumber) {
         idProofNumberEncrypted = Uint8Array.from(
@@ -185,6 +205,7 @@ export class CustomersService {
       return tx.customer.create({
         data: {
           ...dataToSave,
+          ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
           ...assignment,
           organizationId,
           idProofNumberEncrypted,
@@ -201,6 +222,7 @@ export class CustomersService {
     dto: UpdateCustomerDto,
     user: StaffUser,
   ) {
+    const parsedDob = this.parseDateOfBirth(dto.dateOfBirth);
     return this.tenantPrisma.run(organizationId, async (tx) => {
       if (user.organizationId !== organizationId)
         throw new ForbiddenException('Organization mismatch');
@@ -220,6 +242,11 @@ export class CustomersService {
       };
       const requestUserRole = currentUser.role;
       const requestUserId = currentUser.id;
+      if (requestUserRole === 'agent' && dto.isActive !== undefined) {
+        throw new ForbiddenException(
+          'Agents cannot change customer active status',
+        );
+      }
       // Financial workflows also lock customer before loan, preventing opposite-order waits.
       await tx.$executeRaw`SELECT id FROM customers WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
       const customer = await tx.customer.findUnique({
@@ -253,9 +280,12 @@ export class CustomersService {
         currentUser,
         customer,
       );
-      const { idProofNumber, ...customerData } = dto;
+      const { idProofNumber, dateOfBirth: _dob, ...customerData } = dto;
+      void _dob;
       const updateData: Prisma.CustomerUncheckedUpdateInput = {
         ...customerData,
+        ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
+        ...(dto.isActive === false ? { portalAccessEnabled: false } : {}),
         ...assignment,
       };
       if (idProofNumber) {
@@ -277,7 +307,9 @@ export class CustomersService {
           where: {
             customerId: id,
             organizationId,
-            status: { in: ['pending_approval', 'active', 'approved'] },
+            status: {
+              in: ['pending_approval', 'active', 'approved', 'defaulted'],
+            },
           },
           data: {
             assignedAgentId:
@@ -305,10 +337,25 @@ export class CustomersService {
     });
   }
 
-  async findLoans(organizationId: string, id: string) {
+  async findLoans(organizationId: string, id: string, user?: StaffUser) {
+    if (
+      user &&
+      (user.type !== 'staff' ||
+        user.organizationId !== organizationId ||
+        (user.role === 'branch_manager' && !user.branchId))
+    ) {
+      throw new ForbiddenException('Scoped staff access is required');
+    }
     return this.tenantPrisma.run(organizationId, async (tx) => {
       return tx.loan.findMany({
-        where: { customerId: id, organizationId },
+        where: {
+          customerId: id,
+          organizationId,
+          ...(user?.role === 'agent' ? { assignedAgentId: user.id } : {}),
+          ...(user?.role === 'branch_manager'
+            ? { customer: { branchId: user.branchId } }
+            : {}),
+        },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -537,16 +584,21 @@ export class CustomersService {
     dto: import('./dto/customer.dto').BulkCreateCustomerDto,
     user: StaffUser,
   ) {
+    const parsedDobs = dto.customers.map((cDto) =>
+      this.parseDateOfBirth(cDto.dateOfBirth),
+    );
     return this.tenantPrisma.run(organizationId, async (tx) => {
       const customersToCreate = await Promise.all(
-        dto.customers.map(async (cDto) => {
+        dto.customers.map(async (cDto, index) => {
           const assignment = await this.validateAssignment(
             tx,
             organizationId,
             cDto,
             user,
           );
-          const { idProofNumber, ...dataToSave } = cDto;
+          const { idProofNumber, dateOfBirth: _dob, ...dataToSave } = cDto;
+          void _dob;
+          const parsedDob = parsedDobs[index];
           let idProofNumberEncrypted = null;
           if (idProofNumber) {
             idProofNumberEncrypted = Uint8Array.from(
@@ -556,6 +608,7 @@ export class CustomersService {
 
           return {
             ...dataToSave,
+            ...(parsedDob !== undefined ? { dateOfBirth: parsedDob } : {}),
             ...assignment,
             organizationId,
             idProofNumberEncrypted,
@@ -619,12 +672,15 @@ export class CustomersService {
       branchId = user.branchId;
     }
     if (branchId) {
+      await tx.$executeRaw`SELECT id FROM branches WHERE id = ${branchId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
       const branch = await tx.branch.findFirst({
-        where: { id: branchId, organizationId },
+        where: { id: branchId, organizationId, isActive: true },
         select: { id: true },
       });
       if (!branch)
-        throw new BadRequestException('Branch not found in your organization');
+        throw new BadRequestException(
+          'Branch not found or inactive in your organization',
+        );
     }
     if (assignedAgentId) {
       await tx.$executeRaw`SELECT id FROM staff WHERE id = ${assignedAgentId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;

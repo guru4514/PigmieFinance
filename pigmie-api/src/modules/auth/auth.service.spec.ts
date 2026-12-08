@@ -142,7 +142,7 @@ describe('AuthService', () => {
       });
     });
 
-    it('should log a customer login event with actorStaffId null', async () => {
+    it('ignores untrusted x-forwarded-for headers and uses Express resolved req.ip', async () => {
       const user: RequestUser = {
         type: 'customer',
         id: 'cust-uuid-1',
@@ -154,7 +154,7 @@ describe('AuthService', () => {
           'x-forwarded-for': '203.0.113.195, 70.41.3.18',
           'user-agent': 'MobileApp/1.0',
         },
-        ip: '127.0.0.1',
+        ip: '::ffff:198.51.100.7',
       } as unknown as Request;
 
       prismaService.auditLog.create.mockResolvedValue({ id: 'audit-log-2' });
@@ -173,13 +173,33 @@ describe('AuthService', () => {
           action: 'LOGIN',
           entityType: 'auth',
           entityId: 'cust-uuid-1',
-          ipAddress: '203.0.113.195',
+          ipAddress: '198.51.100.7',
           userAgent: 'MobileApp/1.0',
           newValue: {
             userId: 'cust-uuid-1',
             userType: 'customer',
           },
         },
+      });
+    });
+
+    it('drops invalid client IP strings instead of persisting malformed inet values', async () => {
+      const user: RequestUser = {
+        type: 'staff',
+        id: 'staff-uuid-1',
+        organizationId: 'org-uuid-1',
+        role: 'agent',
+        branchId: null,
+      };
+      const req = {
+        headers: {},
+        ip: 'not-an-ip:1234',
+      } as unknown as Request;
+
+      prismaService.auditLog.create.mockResolvedValue({ id: 'audit-log-3' });
+      await service.logLoginEvent(user, req);
+      expect(prismaService.auditLog.create.mock.calls[0][0]).toMatchObject({
+        data: { ipAddress: null },
       });
     });
 

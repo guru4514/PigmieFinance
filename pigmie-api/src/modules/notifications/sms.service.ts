@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+
+const SMS_REQUEST_TIMEOUT_MS = 10_000;
+const BULK_SMS_CONCURRENCY = 5;
+const MAX_BULK_SMS_RECIPIENTS = 100;
 
 @Injectable()
 export class SmsService {
@@ -6,7 +10,7 @@ export class SmsService {
 
   private getProviderConfig() {
     return {
-      provider: process.env.SMS_PROVIDER || 'console', // msg91, twilio, textlocal, console
+      provider: process.env.SMS_PROVIDER?.trim().toLowerCase() || 'console', // msg91, twilio, console
       apiKey: process.env.SMS_API_KEY,
       senderId: process.env.SMS_SENDER_ID || 'PIGMIE',
       twilioSid: process.env.TWILIO_SID, // specifically for Twilio
@@ -19,6 +23,12 @@ export class SmsService {
     const config = this.getProviderConfig();
 
     if (!config.provider || config.provider === 'console') {
+      if (process.env.NODE_ENV === 'production') {
+        this.logger.error(
+          'SMS provider is not configured for production delivery',
+        );
+        return false;
+      }
       this.logger.log('Mock SMS delivery completed');
       return true;
     }
@@ -39,12 +49,25 @@ export class SmsService {
   }
 
   async sendBulkSMS(recipients: { phone: string; message: string }[]) {
-    // Basic implementation, iterating and sending.
-    // Provider specific bulk endpoints can be optimized later.
-    let sent = 0;
-    for (const recipient of recipients) {
-      if (await this.sendSMS(recipient.phone, recipient.message)) sent++;
+    if (recipients.length > MAX_BULK_SMS_RECIPIENTS) {
+      throw new BadRequestException(
+        `Bulk SMS supports at most ${MAX_BULK_SMS_RECIPIENTS} recipients per batch`,
+      );
     }
+    let sent = 0;
+    let nextIndex = 0;
+    const workerCount = Math.min(BULK_SMS_CONCURRENCY, recipients.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (nextIndex < recipients.length) {
+          const currentIndex = nextIndex++;
+          const recipient = recipients[currentIndex];
+          if (await this.sendSMS(recipient.phone, recipient.message)) {
+            sent++;
+          }
+        }
+      }),
+    );
     return {
       success: sent === recipients.length,
       count: recipients.length,
@@ -60,13 +83,17 @@ export class SmsService {
   ): Promise<boolean> {
     if (!config.apiKey) throw new Error('MSG91 API key is missing');
 
+    const isE164 = phone.startsWith('+');
+    const normalizedPhone = isE164 ? phone.slice(1) : phone;
+    const country = isE164 ? '0' : '91';
+
     // Basic MSG91 Implementation
     const url = 'https://api.msg91.com/api/v5/sendsms';
     const payload = {
       sender: config.senderId,
       route: '4', // transactional
-      country: '91',
-      sms: [{ message, to: [phone] }],
+      country,
+      sms: [{ message, to: [normalizedPhone] }],
     };
 
     const response = await fetch(url, {
@@ -76,6 +103,7 @@ export class SmsService {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(SMS_REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -96,9 +124,10 @@ export class SmsService {
       throw new Error('Twilio credentials missing');
 
     const url = `https://api.twilio.com/2010-04-01/Accounts/${config.twilioSid}/Messages.json`;
+    const normalizedTo = /^\d{10}$/.test(phone) ? `+91${phone}` : phone;
 
     const body = new URLSearchParams({
-      To: phone,
+      To: normalizedTo,
       From: config.twilioNumber || config.senderId,
       Body: message,
     });
@@ -110,6 +139,7 @@ export class SmsService {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: body.toString(),
+      signal: AbortSignal.timeout(SMS_REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
