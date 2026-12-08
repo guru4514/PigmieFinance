@@ -103,7 +103,7 @@ export function ApprovalCard({
         {request.status === 'rejected' && request.reviewNote && (
           <div>
             <span className="text-muted-foreground block mb-1">Rejection Note:</span>
-            <p className="bg-destructive/10 border border-destructive/30 p-2 rounded-md text-xs text-destructive">
+            <p className="bg-red-500/10 border border-red-500/30 p-2 rounded-md text-xs text-red-700 dark:text-red-400">
               {request.reviewNote}
             </p>
           </div>

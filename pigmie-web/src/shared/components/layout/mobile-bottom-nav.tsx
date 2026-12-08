@@ -17,9 +17,8 @@ import {
   GitBranch,
   ShieldAlert
 } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
+import { cn, signOutWithPushCleanup } from '@/shared/lib/utils';
 import { useAuth } from '@/shared/hooks/use-auth';
-import { supabase } from '@/shared/lib/supabase';
 import { useTranslation } from 'react-i18next';
 
 export function MobileBottomNav() {
@@ -30,7 +29,8 @@ export function MobileBottomNav() {
   const userRole = user?.userType === 'staff' ? user.role : null;
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    setMoreOpen(false);
+    await signOutWithPushCleanup();
   };
 
   const mainTabs = [
@@ -85,7 +85,7 @@ export function MobileBottomNav() {
                     "text-[10px] font-medium",
                     tab.isPrimary && "text-emerald-700 dark:text-emerald-400"
                   )}>
-                    {(tab as any).translationKey ? t((tab as any).translationKey) : tab.title}
+                    {t(tab.translationKey)}
                   </span>
                 </>
               )}
@@ -135,7 +135,7 @@ export function MobileBottomNav() {
                   )}
                 >
                   <item.icon className="w-5 h-5" />
-                  {(item as any).translationKey ? t((item as any).translationKey) : item.title}
+                  {t(item.translationKey)}
                 </NavLink>
               ))}
               
