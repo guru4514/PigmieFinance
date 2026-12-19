@@ -1,35 +1,44 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
 import { toast } from 'sonner';
+import {
+  extractDocumentErrorMessage,
+  formatDocumentSize,
+  getDocumentDisplayName,
+  isSafeSignedDocumentUrl,
+  validateDocumentUploadFile,
+  type Document,
+  type DocumentRecord,
+  type DocumentType,
+  type EntityType,
+} from '../lib/document-contract';
 
-export type DocumentType = 'kyc_id' | 'kyc_photo' | 'kyc_address' | 'loan_agreement' | 'other';
-export type EntityType = 'customer' | 'loan';
-
-export interface Document {
-  id: string;
-  entityType: EntityType;
-  entityId: string;
-  documentType: DocumentType;
-  originalName: string;
-  mimeType: string;
-  size: number;
-  status: string;
-  createdAt: string;
-}
+export {
+  formatDocumentSize,
+  getDocumentDisplayName,
+  isSafeSignedDocumentUrl,
+  validateDocumentUploadFile,
+  type Document,
+  type DocumentRecord,
+  type DocumentType,
+  type EntityType,
+};
 
 export const useDocuments = (entityType: EntityType, entityId: string) => {
-  return useQuery({
+  return useQuery<DocumentRecord[]>({
     queryKey: ['documents', entityType, entityId],
-    queryFn: () => apiClient.get(`/documents/entity/${entityType}/${entityId}`).then(r => r.data),
+    queryFn: () => apiClient.get(`/documents/entity/${entityType}/${entityId}`).then((r) => r.data),
     enabled: !!entityId,
   });
 };
 
 export const useUploadDocument = (entityType: EntityType, entityId: string) => {
   const queryClient = useQueryClient();
-  
+
   return useMutation({
-    mutationFn: async ({ file, documentType }: { file: File, documentType: DocumentType }) => {
+    mutationFn: async ({ file, documentType }: { file: File; documentType: DocumentType }) => {
+      validateDocumentUploadFile(file);
+
       // 1. Get signed upload URL
       const { data: uploadInfo } = await apiClient.post('/documents/upload-url', {
         relatedEntityType: entityType,
@@ -63,15 +72,15 @@ export const useUploadDocument = (entityType: EntityType, entityId: string) => {
         fileSizeBytes: file.size,
       });
 
-      return document;
+      return document as DocumentRecord;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['documents', entityType, entityId] });
       toast.success('Document uploaded successfully');
     },
-    onError: (error: any) => {
-      toast.error((error?.response?.data?.error?.message || (error?.response?.data?.error?.message || error?.response?.data?.message)) || error.message || 'Failed to upload document');
-    }
+    onError: (error: unknown) => {
+      toast.error(extractDocumentErrorMessage(error, 'Failed to upload document'));
+    },
   });
 };
 
@@ -79,14 +88,35 @@ export const useDownloadDocument = () => {
   return useMutation({
     mutationFn: async (documentId: string) => {
       const { data } = await apiClient.get(`/documents/${documentId}/download-url`);
-      return data.signedDownloadUrl;
+      return data.signedUrl as string;
     },
     onSuccess: (url) => {
-      // Trigger download
-      window.open(url, '_blank');
+      if (!isSafeSignedDocumentUrl(url)) {
+        toast.error('Received an invalid document download URL');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
     },
-    onError: (error: any) => {
-      toast.error((error?.response?.data?.error?.message || (error?.response?.data?.error?.message || error?.response?.data?.message)) || 'Failed to download document');
-    }
+    onError: (error: unknown) => {
+      toast.error(extractDocumentErrorMessage(error, 'Failed to download document'));
+    },
+  });
+};
+
+export const useDeleteDocument = (entityType: EntityType, entityId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (documentId: string) => {
+      const { data } = await apiClient.delete(`/documents/${documentId}`);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents', entityType, entityId] });
+      toast.success('Document deleted successfully');
+    },
+    onError: (error: unknown) => {
+      toast.error(extractDocumentErrorMessage(error, 'Failed to delete document'));
+    },
   });
 };

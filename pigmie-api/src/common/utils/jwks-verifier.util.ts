@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 let _jwks: ReturnType<typeof createRemoteJWKSet> | null = null;

@@ -1,14 +1,14 @@
 import { Outlet } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
-import { supabase } from '@/shared/lib/supabase';
 import { useAuth } from '@/shared/hooks/use-auth';
+import { signOutWithPushCleanup } from '@/shared/lib/utils';
 import { Button } from '../ui/button';
 
 export function PortalLayout() {
   const { user } = useAuth();
-  
+
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
   };
 
   return (
@@ -20,8 +20,15 @@ export function PortalLayout() {
           </span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-muted-foreground">Hello, <span className="text-foreground font-medium">{(user as any)?.fullName}</span></span>
-          <Button variant="ghost" size="sm" onClick={handleLogout} className="text-muted-foreground hover:text-foreground">
+          <span className="text-sm text-muted-foreground">
+            Hello, <span className="text-foreground font-medium">{(user as any)?.fullName}</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleLogout}
+            className="text-muted-foreground hover:text-foreground"
+          >
             <LogOut className="w-4 h-4 mr-2" />
             Logout
           </Button>

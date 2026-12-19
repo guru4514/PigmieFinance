@@ -9,4 +9,3 @@ import { SmsService } from './sms.service';
   exports: [NotificationsService, SmsService],
 })
 export class NotificationsModule {}
-

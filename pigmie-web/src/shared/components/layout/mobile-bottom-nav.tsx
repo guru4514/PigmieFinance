@@ -6,7 +6,6 @@ import {
   Banknote, 
   CreditCard, 
   Menu,
-  Calculator,
   Wallet,
   FileText,
   Settings,
@@ -18,9 +17,8 @@ import {
   GitBranch,
   ShieldAlert
 } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
+import { cn, signOutWithPushCleanup } from '@/shared/lib/utils';
 import { useAuth } from '@/shared/hooks/use-auth';
-import { supabase } from '@/shared/lib/supabase';
 import { useTranslation } from 'react-i18next';
 
 export function MobileBottomNav() {
@@ -31,7 +29,8 @@ export function MobileBottomNav() {
   const userRole = user?.userType === 'staff' ? user.role : null;
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    setMoreOpen(false);
+    await signOutWithPushCleanup();
   };
 
   const mainTabs = [
@@ -42,14 +41,13 @@ export function MobileBottomNav() {
   ];
 
   const moreItems = [
-    { title: 'Loan Products', translationKey: 'nav.loanProducts', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager'] },
-    { title: 'EMI Calculator', translationKey: 'nav.emiCalculator', href: '/app/emi-calculator', icon: Calculator, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
+    { title: 'Loan Products', translationKey: 'nav.loanProducts', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
     { title: 'Cash Deposits', translationKey: 'nav.cashDeposits', href: '/app/cash-deposits', icon: Wallet, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
     { title: 'Approvals', translationKey: 'nav.approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'] },
     { title: 'Reports', translationKey: 'nav.reports', href: '/app/reports', icon: FileText, roles: ['org_admin', 'branch_manager', 'accountant'] },
-    { title: 'Staff', translationKey: 'nav.staff', href: '/app/staff', icon: UserCog, roles: ['org_admin'] },
-    { title: 'Branches', translationKey: 'nav.branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin'] },
-    { title: 'Audit Logs', translationKey: 'nav.auditLogs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin', 'accountant'] },
+    { title: 'Staff', translationKey: 'nav.staff', href: '/app/staff', icon: UserCog, roles: ['org_admin', 'branch_manager'] },
+    { title: 'Branches', translationKey: 'nav.branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'] },
+    { title: 'Audit Logs', translationKey: 'nav.auditLogs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin'] },
     { title: 'Settings', translationKey: 'nav.settings', href: '/app/settings', icon: Settings, roles: ['org_admin'] },
   ];
 
@@ -87,7 +85,7 @@ export function MobileBottomNav() {
                     "text-[10px] font-medium",
                     tab.isPrimary && "text-emerald-700 dark:text-emerald-400"
                   )}>
-                    {(tab as any).translationKey ? t((tab as any).translationKey) : tab.title}
+                    {t(tab.translationKey)}
                   </span>
                 </>
               )}
@@ -114,6 +112,8 @@ export function MobileBottomNav() {
             <div className="sticky top-0 bg-card border-b border-border p-4 flex items-center justify-between z-10 rounded-t-2xl">
               <h2 className="text-lg font-semibold text-foreground">{t('nav.more')}</h2>
               <button 
+                type="button"
+                aria-label="Close navigation menu"
                 onClick={() => setMoreOpen(false)}
                 className="p-2 rounded-full bg-muted text-muted-foreground hover:text-foreground"
               >
@@ -135,7 +135,7 @@ export function MobileBottomNav() {
                   )}
                 >
                   <item.icon className="w-5 h-5" />
-                  {(item as any).translationKey ? t((item as any).translationKey) : item.title}
+                  {t(item.translationKey)}
                 </NavLink>
               ))}
               

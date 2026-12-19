@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { syntheticBrowser } from './synthetic-browser.mjs';
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+let browser, phase = 'startup', mode = 'confirmed', paid = false;
+const payments = [];
+try {
+ browser = await syntheticBrowser(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'fast-collection', 4191, async (url, request) => {
+   if (url.pathname.endsWith('/auth/me')) return { body: { userType: 'staff', id: id(3), organizationId: id(2), branchId: null, fullName: 'Synthetic agent', role: 'agent', twoFactorEnabled: true } };
+   if (url.pathname.endsWith('/collections/due-today')) return { body: paid ? [] : [{ loanId: id(4), customer: { fullName: 'Synthetic borrower' }, todayExpected: 100.05, overdueAmount: 0, totalRemaining: 100.05, collectedToday: 0, visitedToday: false }] };
+   if (url.pathname.endsWith('/collections') && request.method === 'POST') {
+     const payload = JSON.parse(request.postData); payments.push(payload);
+     assert.equal(payload.amount, 100.05);
+     assert.equal(Object.hasOwn(payload, 'photoUrl'), false);
+     assert.equal(Object.hasOwn(payload, 'latitude'), false);
+     if (mode === 'pending') return { status: 503, body: {} };
+     paid = true;
+     return { body: { status: 'created', collection: { ...payload, id: id(5), organizationId: id(2), collectedById: id(3), receiptNumber: null } } };
+   }
+   return { body: [] };
+ });
+ phase = 'synthetic signed-in due list';
+ await browser.session(id(1));
+ await browser.navigate('/app/collections/today');
+ await browser.until(() => browser.visible('Synthetic borrower'));
+ await browser.evaluate("window.geoCalls = 0; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: () => { window.geoCalls++; throw new Error('Automatic GPS forbidden'); } } }); [...document.querySelectorAll('h3')].find(el => el.textContent === 'Synthetic borrower').click()");
+ phase = 'confirmed receipt survives removed due row';
+ await browser.until(() => browser.visible('Photo, location and note are optional'));
+ await browser.click('Collect');
+ await browser.until(() => browser.visible('Server-confirmed payment receipt'));
+ assert(await browser.visible(id(5)));
+ assert(await browser.visible(id(4)));
+ assert.equal(await browser.evaluate('window.geoCalls'), 0);
+ assert.equal(payments.length, 1);
+ await browser.click('Close');
+ await browser.until(() => browser.visible('No collections today'));
+ phase = 'uncertain provisional acknowledgement';
+ mode = 'pending'; paid = false;
+ await browser.navigate('/app/collections/today');
+ await browser.until(() => browser.visible('Synthetic borrower'));
+ await browser.evaluate("[...document.querySelectorAll('h3')].find(el => el.textContent === 'Synthetic borrower').click()");
+ await browser.click('Collect');
+ await browser.until(() => browser.visible('Saved on this device — provisional'));
+ const original = payments.at(-1).clientGeneratedId;
+ assert(await browser.visible(original));
+ assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Share via WhatsApp')).disabled"));
+ await browser.click('Close');
+ phase = 'durable original payment and duplicate prevention';
+ const stored = await browser.evaluate("new Promise((done, reject) => { const open = indexedDB.open('pigmie-offline', 1); open.onsuccess = () => { const db = open.result; const read = db.transaction('pending-collections').objectStore('pending-collections').getAll(); read.onsuccess = () => { const values = read.result.map(item => ({ id: item.clientGeneratedId, amount: item.amount, loanId: item.loanId })); db.close(); done(values); }; read.onerror = reject; }; open.onerror = reject; })");
+ assert.deepEqual(stored, [{ id: original, amount: 100.05, loanId: id(4) }]);
+ await browser.evaluate("[...document.querySelectorAll('h3')].find(el => el.textContent === 'Synthetic borrower').click()");
+ assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Collect').disabled"));
+ phase = 'Hindi standalone receipt';
+ await browser.evaluate("localStorage.setItem('pigmie-lang', 'hi')");
+ await browser.navigate(`/app/collections/record/${id(6)}`);
+ await browser.until(() => browser.evaluate("!!document.querySelector('#amount')"));
+ await browser.until(() => browser.evaluate("document.querySelector('form button[type=submit]')?.disabled === false"));
+ await browser.field('#amount', '100.05');
+ await browser.evaluate("document.querySelector('form').requestSubmit()");
+ await browser.until(() => browser.visible('इस उपकरण पर सहेजा गया — अस्थायी'));
+ assert(await browser.visible('मूल स्थानीय भुगतान संदर्भ'));
+ console.log('PASS: no automatic GPS/evidence; confirmed receipt survives due-row removal; uncertain acknowledgement remains provisional, exact and unshared; durable duplicate protection; Hindi receipt. Synthetic desktop evidence only.');
+} catch (error) {
+ console.error(JSON.stringify({ errorType: error?.name, exitStatus: error?.status, setupPhase: error?.message?.startsWith('Synthetic browser setup') ? error.message : undefined }));
+ console.error(JSON.stringify({ paymentRequests: payments.length }));
+ if (browser) console.error(JSON.stringify(await browser.evaluate("({route: location.pathname, login: !!document.querySelector('input[type=password]'), empty: document.body.innerText.includes('No collections today'), unavailable: document.body.innerText.includes('could not be loaded'), mfa: location.pathname.includes('2fa'), borrower: document.body.innerText.includes('Synthetic borrower'), heading: document.querySelector('h1')?.textContent, errorBoundary: document.body.innerText.includes('Something went wrong')})").catch(() => ({ unavailable: true }))));
+ console.error(`Fast collection browser verification failed during ${phase}; synthetic details suppressed.`);
+ process.exitCode = 1;
+} finally { await browser?.stop(); }

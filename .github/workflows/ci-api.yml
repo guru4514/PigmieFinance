@@ -6,11 +6,17 @@ on:
       - main
     paths:
       - 'pigmie-api/**'
+      - '.github/workflows/ci-api.yml'
+      - 'scripts/check-secrets.mjs'
+      - 'pigmie-web/package*.json'
   pull_request:
     branches:
       - main
     paths:
       - 'pigmie-api/**'
+      - '.github/workflows/ci-api.yml'
+      - 'scripts/check-secrets.mjs'
+      - 'pigmie-web/package*.json'
 
 jobs:
   build:
@@ -40,5 +46,20 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      - name: Full lint
+        run: npm run lint
+
+      - name: Regression tests
+        run: npm test -- --runInBand
+
+      - name: Application end-to-end tests
+        run: npm run test:e2e -- --runInBand
+
       - name: Build
         run: npm run build
+
+      - name: Script and runtime package safeguards
+        run: node --test scripts/*.test.mjs
+
+      - name: Verify clean production installation and runtime package
+        run: npm run verify:production-install

@@ -1,13 +1,9 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
 import * as dotenv from 'dotenv';
+import { createNonProductionPrisma } from '../scripts/non-production-prisma';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+const prisma = createNonProductionPrisma({ allowStaging: false });
 
 async function main() {
   const OLD_ORG = '49e902f5-0295-4f73-8d95-cdb44cf6d71b'; // acme finance (has data)
@@ -79,5 +75,12 @@ async function main() {
 }
 
 main()
-  .catch(console.error)
+  .catch((error) => {
+    const code =
+      typeof error?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.code)
+        ? error.code
+        : 'MIGRATION_FAILED';
+    console.error(`Data migration failed (${code}); details suppressed.`);
+    process.exitCode = 1;
+  })
   .finally(() => prisma.$disconnect());

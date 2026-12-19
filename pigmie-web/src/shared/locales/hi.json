@@ -5,6 +5,8 @@
     "totalOutstanding": "कुल बकाया",
     "collectedToday": "आज की वसूली",
     "dueToday": "आज देय",
+    "dueFulfillment": "आज की देय राशि का भुगतान",
+    "dueFulfillmentDescription": "आज की निर्धारित किस्तों के लिए भुगतान, पहले किए गए भुगतानों सहित।",
     "activeLoans": "सक्रिय ऋण",
     "overdueAccounts": "अतिदेय खाते",
     "par30": "PAR30",
@@ -33,10 +35,8 @@
     "title": "दैनिक वसूली",
     "visited": "देखा गया",
     "left": "बाकी",
-    "progress": "प्रगति",
     "searchPlaceholder": "नाम या फोन से खोजें...",
     "noCollections": "आज कोई वसूली नहीं",
-    "noCollectionsDesc": "आज के लिए कोई वसूली निर्धारित नहीं है।",
     "noCustomersFound": "\"{{query}}\" से मेल खाने वाले कोई ग्राहक नहीं मिले"
   },
   "recordCollection": {
@@ -61,7 +61,7 @@
   "loans": {
     "title": "ऋण",
     "subtitle": "सभी ऋण खातों का प्रबंधन और ट्रैक करें",
-    "newLoan": "+ नया ऋण",
+    "newLoan": "नया ऋण",
     "allLoans": "सभी ऋण",
     "all": "सभी",
     "myAssignments": "मेरे कार्य",
@@ -84,17 +84,9 @@
     "startDate": "प्रारंभ तिथि",
     "endDate": "अंतिम तिथि",
     "nextPayment": "अगला भुगतान",
-    "schedule": "अनुसूची",
-    "collections": "वसूली",
-    "documents": "दस्तावेज़",
-    "approve": "स्वीकृत करें",
-    "disburse": "वितरित करें",
+    "collectionsHistory": "वसूली का इतिहास",
     "restructure": "पुनर्गठन",
-    "newApplication": "नया ऋण आवेदन",
-    "selectCustomer": "ग्राहक चुनें",
-    "selectProduct": "उत्पाद चुनें",
-    "submit": "जमा करें",
-    "overview": "अवलोकन"
+    "newApplication": "नया ऋण आवेदन"
   },
   "customers": {
     "title": "ग्राहक",
@@ -113,91 +105,64 @@
     "contact": "संपर्क",
     "joinDate": "शामिल होने की तिथि",
     "notSubmittedCaps": "जमा नहीं किया गया",
-    "details": "ग्राहक विवरण",
     "import": "आयात",
-    "upload": "अपलोड",
-    "uploadCsv": "CSV अपलोड करें",
-    "loans": "ऋण",
     "kycStatus": "केवाईसी स्थिति",
-    "fullName": "पूरा नाम",
-    "phone": "फोन"
+    "fullName": "पूरा नाम"
   },
   "staff": {
     "title": "स्टाफ",
-    "addStaff": "स्टाफ जोड़ें",
     "name": "नाम",
     "email": "ईमेल",
-    "role": "भूमिका",
-    "branch": "शाखा",
-    "actions": "कार्रवाई"
+    "role": "भूमिका"
   },
   "approvals": {
     "title": "अनुमोदन",
     "pending": "लंबित",
     "approved": "स्वीकृत",
-    "rejected": "अस्वीकृत",
-    "review": "समीक्षा"
+    "rejected": "अस्वीकृत"
   },
   "reports": {
-    "title": "रिपोर्ट",
-    "overview": "अवलोकन",
-    "overdue": "अतिदेय",
-    "overdueLoans": "अतिदेय ऋण",
-    "export": "निर्यात",
-    "collectionEfficiency": "वसूली दक्षता",
-    "agentPerformance": "एजेंट प्रदर्शन",
     "branchComparison": "शाखा तुलना"
   },
   "settings": {
     "title": "सेटिंग्स",
-    "save": "सहेजें",
     "organization": "संगठन",
     "organizationProfile": "संगठन प्रोफ़ाइल",
-    "notifications": "सूचनाएं",
-    "smsConfig": "एसएमएस कॉन्फ़िगरेशन"
+    "notifications": "सूचनाएं"
   },
   "branches": {
     "title": "शाखाएं",
-    "addBranch": "शाखा जोड़ें",
     "address": "पता",
     "status": "स्थिति"
   },
   "deposits": {
-    "title": "नकद जमा",
-    "recordDeposit": "दर्ज करें",
-    "verify": "सत्यापित करें",
+    "title": "नकद हस्तांतरण",
+    "recordDeposit": "हस्तांतरण दर्ज करें",
     "amount": "राशि"
   },
   "audit": {
-    "title": "ऑडिट लॉग",
-    "action": "कार्रवाई",
-    "entity": "इकाई",
-    "user": "उपयोगकर्ता",
-    "timestamp": "टाइमस्टैम्प"
+    "action": "कार्रवाई"
   },
   "loanProducts": {
     "title": "ऋण उत्पाद",
-    "newProduct": "नया उत्पाद",
-    "interestRate": "ब्याज दर",
     "createProduct": "बनाएं"
   },
   "auth": {
-    "login": "लॉगिन",
     "signIn": "साइन इन",
     "password": "पासवर्ड",
     "email": "ईमेल",
     "forgotPassword": "पासवर्ड भूल गए",
-    "signInGoogle": "Google के साथ साइन इन करें",
-    "createAccount": "खाता बनाएं",
     "orgName": "संगठन का नाम"
   },
   "emi": {
     "title": "ईएमआई कैलकुलेटर",
-    "monthlyEmi": "मासिक ईएमआई",
     "totalInterest": "कुल ब्याज",
     "totalPayable": "कुल देय"
   },
   "nav": {
+    "collectionsHistory": "वसूली का इतिहास",
+    "cancel": "रद्द करें",
+    "edit": "संपादित करें",
     "dashboard": "डैशबोर्ड",
     "customers": "ग्राहक",
     "loans": "ऋण",
@@ -211,8 +176,7 @@
     "management": "प्रबंधन",
     "insights": "अंतर्दृष्टि",
     "system": "प्रणाली",
-    "emiCalculator": "ईएमआई कैलकुलेटर",
-    "cashDeposits": "नकद जमा",
+    "cashDeposits": "नकद हस्तांतरण",
     "staff": "स्टाफ",
     "branches": "शाखाएं",
     "loanProducts": "ऋण उत्पाद",
@@ -220,5 +184,40 @@
     "reports": "रिपोर्ट",
     "auditLogs": "ऑडिट लॉग",
     "settings": "सेटिंग्स"
+  },
+  "receipt": {
+    "provisionalTitle": "इस उपकरण पर सहेजा गया — अस्थायी",
+    "confirmedTitle": "सर्वर से पुष्ट भुगतान रसीद",
+    "provisionalHelp": "भुगतान इस उपकरण पर सहेजा गया है। यह पुष्ट रसीद नहीं है। इस भुगतान को दोबारा दर्ज करने से पहले सिंक करें।",
+    "confirmedHelp": "सर्वर ने भुगतान की पुष्टि की है। इससे वैकल्पिक साक्ष्य या नकद हस्तांतरण की पुष्टि नहीं होती।",
+    "date": "वसूली की तारीख (भारत)",
+    "localReference": "मूल स्थानीय भुगतान संदर्भ",
+    "receiptNumber": "सर्वर रसीद संख्या",
+    "paymentReference": "सर्वर भुगतान संदर्भ",
+    "customer": "ग्राहक",
+    "phone": "फ़ोन",
+    "loan": "ऋण संदर्भ",
+    "amount": "दर्ज राशि",
+    "method": "तरीका",
+    "balanceHelp": "वर्तमान बकाया देखने के लिए ऋण विवरण खोलें।",
+    "balance": "रसीद के समय बकाया",
+    "share": "WhatsApp पर साझा करें",
+    "print": "प्रिंट करें",
+    "close": "बंद करें",
+    "unknownCustomer": "ऋण विवरण देखें",
+    "reversedTitle": "वापस लिया गया भुगतान रिकॉर्ड",
+    "reversedHelp": "यह भुगतान वापस लिया गया है। यह रिकॉर्ड मान्य भुगतान का प्रमाण नहीं है।"
+  },
+  "recordHelp": {
+    "amountError": "दो दशमलव तक की शून्य से अधिक राशि दर्ज करें।",
+    "optional": "फ़ोटो, स्थान और टिप्पणी वैकल्पिक हैं। केवल आवश्यकता पर दर्ज करें।",
+    "locationFailed": "स्थान प्राप्त नहीं हुआ। इसके बिना आगे बढ़ सकते हैं।",
+    "locationOk": "स्थान दर्ज हुआ",
+    "photoOk": "फ़ोटो चुनी गई",
+    "pending": "इस उपकरण पर सहेजा गया; पुष्टि बाकी है। इस भुगतान को दोबारा दर्ज न करें।",
+    "confirmed": "सर्वर ने भुगतान की पुष्टि की है।",
+    "savedReceipt": "सहेजे भुगतान की पावती देखें",
+    "photo": "वैकल्पिक फ़ोटो",
+    "location": "वैकल्पिक स्थान दर्ज करें"
   }
 }

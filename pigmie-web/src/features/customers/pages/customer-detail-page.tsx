@@ -11,11 +11,14 @@ import { ArrowLeft, User, FileText, CreditCard, Mail, Phone, Calendar, MapPin, D
 import { CustomerDocuments } from '../components/customer-documents';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { apiClient } from '@/shared/lib/api-client';
+import { extractApiErrorMessage } from '@/shared/lib/utils';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { SmsDialog } from '../components/sms-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
 import { useAuth } from '@/shared/hooks/use-auth';
+import { LoanStatusBadge } from '@/features/loans/components/loan-status-badge';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 export const CustomerDetailPage = () => {
   const { t } = useTranslation();
@@ -44,12 +47,13 @@ export const CustomerDetailPage = () => {
   const updateKycMutation = useMutation({
     mutationFn: (status: string) => apiClient.customers.updateKycStatus(id!, status),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['customers', id] });
-      alert('KYC Status updated successfully');
+      toast.success('KYC Status updated successfully');
     },
-    onError: () => {
-      alert('Failed to update KYC Status');
-    }
+    onError: (err: unknown) => {
+      toast.error(extractApiErrorMessage(err, 'Failed to update KYC Status'));
+    },
   });
 
   React.useEffect(() => {
@@ -70,10 +74,10 @@ export const CustomerDetailPage = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('Failed to download passbook', error);
-      alert('Failed to download passbook. Please try again.');
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch {
+      console.error('Failed to download passbook.');
+      toast.error('Failed to download passbook. Please try again.');
     } finally {
       setIsDownloading(false);
     }
@@ -89,43 +93,49 @@ export const CustomerDetailPage = () => {
   if (!customer) return (
     <div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground">
       <p className="text-lg">Customer not found</p>
-      <Link to="/app/customers"><Button variant="outline" className="mt-4">Back to Customers</Button></Link>
+      <Button variant="outline" className="mt-4" asChild>
+        <Link to="/app/customers">Back to Customers</Link>
+      </Button>
     </div>
   );
 
   return (
-    <div className="space-y-6 p-6 max-w-6xl mx-auto">
-      <div className="flex items-center gap-4">
-        <Link to="/app/customers">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-muted">
-            <ArrowLeft className="w-5 h-5" />
+    <div className="space-y-6 p-2 sm:p-6 max-w-6xl mx-auto">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted" asChild>
+            <Link to="/app/customers" aria-label="Back to customers">
+              <ArrowLeft className="w-5 h-5" />
+            </Link>
           </Button>
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
-            {customer.fullName}
-            <Badge 
-              variant="default"
-              className={customer.isActive === 'active' ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
-            >
-              {customer.isActive}
-            </Badge>
-            <Badge 
-              variant="outline"
-              className={
-                customer.kycStatus === 'verified' ? 'border-emerald-500 text-emerald-500' :
-                customer.kycStatus === 'rejected' ? 'border-red-500 text-red-500' :
-                customer.kycStatus === 'submitted' ? 'border-amber-500 text-amber-500' :
-                'border-border text-muted-foreground'
-              }
-            >
-              KYC: {customer.kycStatus?.replace('_', ' ').toUpperCase()}
-            </Badge>
-          </h1>
-          <p className="text-muted-foreground mt-1 text-muted-foreground">Customer ID: {customer.id}</p>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex flex-wrap items-center gap-2">
+              <span className="truncate">{customer.fullName}</span>
+              <Badge 
+                variant={customer.isActive ? 'default' : 'secondary'}
+                className={customer.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20' : 'bg-muted text-muted-foreground'}
+              >
+                {customer.isActive ? 'Active' : 'Inactive'}
+              </Badge>
+              <Badge 
+                variant="outline"
+                className={`whitespace-nowrap ${
+                  customer.kycStatus === 'verified' ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400' :
+                  customer.kycStatus === 'rejected' ? 'border-red-500 text-red-700 dark:text-red-400' :
+                  customer.kycStatus === 'submitted' ? 'border-amber-500 text-amber-700 dark:text-amber-400' :
+                  'border-border text-muted-foreground'
+                }`}
+              >
+                KYC: {customer.kycStatus?.replace('_', ' ').toUpperCase()}
+              </Badge>
+            </h1>
+            <p className="text-muted-foreground mt-1 break-all">Customer ID: {customer.id}</p>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <SmsDialog customerName={customer.fullName} customerPhone={customer.phone} />
+        <div className="flex flex-wrap gap-2">
+          <RoleGate allowedRoles={['org_admin', 'branch_manager']}>
+            <SmsDialog customerName={customer.fullName} customerPhone={customer.phone} />
+          </RoleGate>
           <Button 
             variant="outline" 
             className="border-border text-foreground/80 hover:bg-muted hover:text-foreground"
@@ -140,11 +150,11 @@ export const CustomerDetailPage = () => {
             Download Passbook
           </Button>
           <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-            <Link to={`/app/customers/${customer.id}/edit`}>
-              <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground">
+            <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground" asChild>
+              <Link to={`/app/customers/${customer.id}/edit`}>
                 Edit Profile
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </RoleGate>
           {user?.userType === 'staff' && user.role === 'org_admin' && (
             <Button variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>
@@ -237,7 +247,7 @@ export const CustomerDetailPage = () => {
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-muted-foreground">Credit Score</span>
-                    <span className="text-emerald-400 font-medium">N/A</span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">N/A</span>
                   </div>
                 </div>
               </CardContent>
@@ -253,6 +263,7 @@ export const CustomerDetailPage = () => {
                     <p className="text-muted-foreground text-sm">Update the customer's KYC verification status.</p>
                     <div className="flex gap-2">
                       <select 
+                        aria-label="KYC status"
                         className="flex-1 bg-muted border border-border text-foreground rounded-md px-3 py-2 text-sm"
                         value={kycStatusInput}
                         onChange={(e) => setKycStatusInput(e.target.value)}
@@ -281,9 +292,9 @@ export const CustomerDetailPage = () => {
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Loan History</CardTitle>
               <RoleGate allowedRoles={['org_admin', 'branch_manager', 'agent']}>
-                <Link to="/app/loans/new">
-                  <Button variant="outline" size="sm" className="border-border">Issue New Loan</Button>
-                </Link>
+                <Button variant="outline" size="sm" className="border-border" asChild>
+                  <Link to="/app/loans/new">Issue New Loan</Link>
+                </Button>
               </RoleGate>
             </CardHeader>
             <CardContent>
@@ -307,13 +318,11 @@ export const CustomerDetailPage = () => {
                     <TableBody>
                       {loans.map((loan: any) => (
                         <TableRow key={loan.id} className="border-border">
-                          <TableCell className="font-medium text-foreground">{loan.id.split('-')[0]}</TableCell>
+                          <TableCell className="font-medium text-foreground">{loan.loanCode || loan.id.split('-')[0]}</TableCell>
                           <TableCell className="text-right text-foreground">{formatCurrency(loan.principalAmount)}</TableCell>
                           <TableCell className="text-right font-medium text-foreground">{formatCurrency(loan.outstandingBalance)}</TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={loan.status === 'active' ? 'border-emerald-500/20 text-emerald-500 bg-emerald-500/10' : 'border-border text-muted-foreground'}>
-                              {loan.status}
-                            </Badge>
+                            <LoanStatusBadge status={loan.status} />
                           </TableCell>
                           <TableCell className="text-right">
                             <Link to={`/app/loans/${loan.id}`} className="text-primary hover:underline text-sm font-medium">View</Link>

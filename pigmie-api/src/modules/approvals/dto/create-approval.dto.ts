@@ -1,20 +1,37 @@
-import { IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { ApprovalActionType, Prisma } from '@prisma/client';
+
+const trimString = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
 
 export class CreateApprovalDto {
-  @IsEnum(['delete_customer', 'reverse_collection', 'close_loan', 'write_off_loan', 'restructure_loan'])
+  @IsEnum(ApprovalActionType)
   @IsNotEmpty()
-  actionType: string;
+  actionType: ApprovalActionType;
 
   @IsObject()
   @IsNotEmpty()
-  payload: Record<string, any>;
+  payload: Prisma.InputJsonObject;
 
-  @IsString()
   @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(1000)
   reason?: string;
 
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
+  @MaxLength(50)
   entityType: string;
 
   @IsUUID()

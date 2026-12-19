@@ -8,23 +8,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Badge } from '../../../shared/components/ui/badge';
 import { useCollectionsToday } from '../../collections/hooks/use-collections';
 import { useTranslation } from 'react-i18next';
+import { formatAuditAction, formatAuditEntityType } from '@/shared/lib/format-audit';
 
 export function DashboardPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const isAgent = (user as any)?.role === 'agent';
-  const { data: summaryRes, isLoading } = useQuery({
+  const isOrgAdmin = user?.userType === 'staff' && user.role === 'org_admin';
+  const isAgent = user?.userType === 'staff' && user.role === 'agent';
+  const { data: summaryRes, isLoading, isError: summaryFailed, refetch: retrySummary } = useQuery({
     queryKey: ['reports', 'dashboard-summary'],
     queryFn: () => apiClient.get('/reports/dashboard-summary').then(res => res.data),
   });
   const summary = summaryRes?.data || summaryRes;
 
-  const { data: collectionsRaw } = useCollectionsToday();
-  const dueCollections = Array.isArray(collectionsRaw) ? collectionsRaw : collectionsRaw?.data || [];
+  const { data: collectionsRaw, isError: dueFailed } = useCollectionsToday();
+  const dueCollections = collectionsRaw ?? [];
 
   const { data: activityRes } = useQuery({
     queryKey: ['dashboard', 'recent-activity'],
     queryFn: () => apiClient.get('/audit-logs?limit=5').then(res => res.data).catch(() => []),
+    enabled: isOrgAdmin,
   });
   const activities = activityRes?.data || activityRes || [];
 
@@ -36,6 +39,7 @@ export function DashboardPage() {
     }).format(amount);
   };
 
+  if (summaryFailed) return <div role="alert" className="space-y-3 p-6"><h1>Dashboard could not be loaded</h1><p>Financial totals are unavailable. Reconnect or verify your sign-in.</p><button onClick={() => void retrySummary()}>Retry dashboard</button></div>;
   if (isLoading || !summary) {
     return (
       <div className="h-full flex items-center justify-center">
@@ -46,6 +50,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      {dueFailed && <p role="alert">The collection list could not be loaded. An empty list here does not prove there are no installments due.</p>}
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">{t('dashboard.title')}</h1>
         <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
@@ -74,7 +79,8 @@ export function DashboardPage() {
           valueClassName="text-emerald-600 dark:text-emerald-400"
         />
         <KPICard 
-          title="Today's Efficiency" 
+          title={t('dashboard.dueFulfillment')}
+          description={t('dashboard.dueFulfillmentDescription')}
           value={`${summary?.collectionEfficiency || 0}%`} 
           icon={TrendingUp} 
           className={`${(summary?.collectionEfficiency || 0) >= 80 ? 'border-emerald-500/20 bg-emerald-500/5' : (summary?.collectionEfficiency || 0) >= 50 ? 'border-amber-500/20 bg-amber-500/5' : 'border-rose-500/20 bg-rose-500/5'}`}
@@ -111,7 +117,7 @@ export function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
+        <div className={isOrgAdmin ? 'lg:col-span-2 space-y-4' : 'lg:col-span-3 space-y-4'}>
           <h3 className="text-lg font-medium text-foreground">{t('dashboard.todaysDueCollections')}</h3>
           <Table>
             <TableHeader>
@@ -123,7 +129,7 @@ export function DashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {dueCollections.length === 0 ? (
+              {dueFailed ? <TableRow><TableCell colSpan={4}>Collection data unavailable.</TableCell></TableRow> : dueCollections.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
                     {t('dashboard.noDueCollections')}
@@ -162,26 +168,28 @@ export function DashboardPage() {
           </Table>
         </div>
         
-        <div className="space-y-4">
-          <h3 className="text-lg font-medium text-foreground">{t('dashboard.recentActivity')}</h3>
-          {activities.length > 0 ? (
-            <div className="space-y-3">
-              {activities.map((activity: any) => (
-                <div key={activity.id} className="glass rounded-xl p-3 flex flex-col gap-1 border border-border bg-card">
-                  <div className="flex justify-between items-start">
-                    <span className="text-sm font-medium text-foreground">{activity.action}</span>
-                    <span className="text-xs text-muted-foreground">{new Date(activity.createdAt).toLocaleDateString()}</span>
+        {isOrgAdmin && (
+          <div className="space-y-4">
+            <h3 className="text-lg font-medium text-foreground">{t('dashboard.recentActivity')}</h3>
+            {activities.length > 0 ? (
+              <div className="space-y-3">
+                {activities.map((activity: any) => (
+                  <div key={activity.id} className="glass rounded-xl p-3 flex flex-col gap-1 border border-border bg-card">
+                    <div className="flex justify-between items-start gap-2">
+                      <span title={activity.action} className="text-sm font-medium text-foreground">{formatAuditAction(activity.action)}</span>
+                      <span className="text-xs text-muted-foreground shrink-0">{new Date(activity.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {formatAuditEntityType(activity.entityType)}</span>
                   </div>
-                  <span className="text-xs text-muted-foreground">{t('dashboard.entity')}: {activity.entityType}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="glass rounded-xl p-4 text-center text-muted-foreground py-8">
-              {t('dashboard.noRecentActivity')}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            ) : (
+              <div className="glass rounded-xl p-4 text-center text-muted-foreground py-8">
+                {t('dashboard.noRecentActivity')}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

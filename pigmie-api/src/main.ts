@@ -1,41 +1,26 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import helmet from 'helmet';
 import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { configureApplication } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Security headers
-  app.use(helmet());
-
-  // CORS — locked to the frontend origin
-  app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  });
-
-  // Global validation — whitelist strips unknown properties, transform coerces types
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
-
-  // Global exception filter — standardized error responses
-  app.useGlobalFilters(new HttpExceptionFilter());
-
-  // Global route prefix — all routes under /api/v1
-  app.setGlobalPrefix('api/v1');
+  app.enableShutdownHooks();
+  configureApplication(app);
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
   console.log(`Pigmie API running on port ${port}`);
 }
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  const errorName = error instanceof Error ? error.name : 'UnknownError';
+  const rawMessage =
+    error instanceof Error ? error.message : 'Unexpected startup error';
+  const safeMessage = rawMessage
+    .replace(/[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g, '[REDACTED_URL]')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .slice(0, 300);
+  console.error(`Application startup failed (${errorName}): ${safeMessage}`);
+  // Startup failure remains fatal even if a database pool or timer was created.
+  process.exit(1);
+});

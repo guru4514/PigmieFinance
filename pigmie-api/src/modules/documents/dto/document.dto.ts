@@ -1,4 +1,10 @@
-import { IsString, IsEnum, IsUUID, IsOptional, IsNumber } from 'class-validator';
+import {
+  IsString,
+  IsEnum,
+  IsUUID,
+  IsOptional,
+  IsNumber,
+} from 'class-validator';
 
 export enum DocumentRelatedTypeEnum {
   customer = 'customer',

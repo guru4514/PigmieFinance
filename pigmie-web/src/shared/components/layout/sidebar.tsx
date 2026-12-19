@@ -3,13 +3,12 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { 
   LayoutDashboard, Users, CreditCard, Banknote, FileText, 
-  Settings, UserCog, LogOut, X, ShieldAlert, Calculator, 
+  Settings, UserCog, LogOut, X, ShieldAlert,
   ClipboardCheck, GitBranch, Wallet, Package, Search 
 } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
+import { cn, signOutWithPushCleanup } from '@/shared/lib/utils';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { useUIStore } from '@/shared/stores/app-store';
-import { supabase } from '@/shared/lib/supabase';
 import { StaffRole } from '@/shared/types';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/shared/lib/api-client';
@@ -41,16 +40,15 @@ const navGroups: NavGroup[] = [
   {
     label: 'Tools',
     items: [
-      { title: 'EMI Calculator', href: '/app/emi-calculator', icon: Calculator, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.emiCalculator' },
       { title: 'Cash Deposits', href: '/app/cash-deposits', icon: Wallet, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.cashDeposits' },
     ]
   },
   {
     label: 'Management',
     items: [
-      { title: 'Staff', href: '/app/staff', icon: UserCog, roles: ['org_admin'], translationKey: 'nav.staff' },
-      { title: 'Branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin'], translationKey: 'nav.branches' },
-      { title: 'Loan Products', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.loanProducts' },
+      { title: 'Staff', href: '/app/staff', icon: UserCog, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.staff' },
+      { title: 'Branches', href: '/app/branches', icon: GitBranch, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.branches' },
+      { title: 'Loan Products', href: '/app/loan-products', icon: Package, roles: ['org_admin', 'branch_manager', 'agent', 'accountant'], translationKey: 'nav.loanProducts' },
       { title: 'Approvals', href: '/app/approvals', icon: ClipboardCheck, roles: ['org_admin', 'branch_manager'], translationKey: 'nav.approvals' },
     ]
   },
@@ -58,7 +56,7 @@ const navGroups: NavGroup[] = [
     label: 'Insights',
     items: [
       { title: 'Reports', href: '/app/reports', icon: FileText, roles: ['org_admin', 'branch_manager', 'accountant'], translationKey: 'nav.reports' },
-      { title: 'Audit Logs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin', 'accountant'], translationKey: 'nav.auditLogs' },
+      { title: 'Audit Logs', href: '/app/audit-logs', icon: ShieldAlert, roles: ['org_admin'], translationKey: 'nav.auditLogs' },
     ]
   },
   {
@@ -71,7 +69,6 @@ const navGroups: NavGroup[] = [
 
 export function Sidebar() {
   const { t } = useTranslation();
-  useTranslation('common');
   const { user } = useAuth();
   const { sidebarOpen, setSidebarOpen } = useUIStore();
   const navigate = useNavigate();
@@ -80,7 +77,7 @@ export function Sidebar() {
   const userRole = user?.userType === 'staff' ? user.role : null;
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
   };
 
   const { data: pendingApprovals } = useQuery({
@@ -108,14 +105,14 @@ export function Sidebar() {
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-[55] bg-background/80 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar container */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-64 bg-background border-r border-border flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static",
+        "fixed inset-y-0 left-0 z-[60] w-64 bg-background border-r border-border flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static",
         sidebarOpen ? "translate-x-0" : "-translate-x-full hidden lg:flex"
       )}>
         <div className="h-16 flex items-center px-6 border-b border-border shrink-0 justify-between lg:justify-center">
@@ -123,6 +120,8 @@ export function Sidebar() {
             Pigmie
           </span>
           <button 
+            type="button"
+            aria-label="Close navigation menu"
             className="lg:hidden text-muted-foreground hover:text-foreground"
             onClick={() => setSidebarOpen(false)}
           >
@@ -135,6 +134,7 @@ export function Sidebar() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
+              aria-label="Search navigation or customers"
               placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -146,10 +146,16 @@ export function Sidebar() {
 
         <div className="flex-1 overflow-y-auto py-4 space-y-6">
           {navGroups.map((group) => {
-            const groupItems = group.items.filter(
-              item => userRole && item.roles.includes(userRole) && 
-              item.title.toLowerCase().includes(searchQuery.toLowerCase())
-            );
+            const normalizedQuery = searchQuery.trim().toLowerCase();
+            const groupItems = group.items.filter((item) => {
+              if (!userRole || !item.roles.includes(userRole)) return false;
+              if (!normalizedQuery) return true;
+              const translatedLabel = (t(item.translationKey) || item.title).toLowerCase();
+              return (
+                item.title.toLowerCase().includes(normalizedQuery) ||
+                translatedLabel.includes(normalizedQuery)
+              );
+            });
 
             if (groupItems.length === 0) return null;
 
@@ -176,7 +182,7 @@ export function Sidebar() {
                         {t(item.translationKey) || item.title}
                       </div>
                       {item.title === 'Approvals' && pendingApprovals > 0 && (
-                        <span className="bg-red-500 text-foreground text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                           {pendingApprovals}
                         </span>
                       )}

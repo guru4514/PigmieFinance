@@ -1,4 +1,12 @@
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { UserRole } from '@prisma/client';
 
@@ -25,10 +33,11 @@ export class QueryStaffDto {
   branchId?: string;
 
   @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
+  @Transform(({ obj }: { obj: Record<string, unknown> }): unknown => {
+    const raw = obj.isActive;
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return raw;
   })
   @IsBoolean()
   isActive?: boolean;

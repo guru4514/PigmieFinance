@@ -8,4 +8,3 @@ import { LoanProductsController } from './loan-products.controller';
   exports: [LoanProductsService],
 })
 export class LoanProductsModule {}
-

@@ -31,7 +31,7 @@ export class CustomerPdfService {
         const doc = new PDFDocument({ margin: 50 });
         const buffers: Buffer[] = [];
 
-        doc.on('data', (buffer) => buffers.push(buffer));
+        doc.on('data', (buffer: Buffer) => buffers.push(buffer));
         doc.on('end', () => resolve(Buffer.concat(buffers)));
         doc.on('error', reject);
 
@@ -52,35 +52,65 @@ export class CustomerPdfService {
         if (customer.loans.length === 0) {
           doc.text('No loans found for this customer.');
         } else {
-          customer.loans.forEach((loan, index) => {
-            if (doc.y > 650) { doc.addPage(); doc.y = 50; }
-            doc.fontSize(14).text(`Loan: ${loan.loanCode}`, { underline: true });
-            doc.fontSize(10).text(`Status: ${loan.status} | Principal: ${loan.principalAmount.toString()} | Total Payable: ${loan.totalPayable.toString()} | Balance: ${loan.outstandingBalance.toString()}`);
+          customer.loans.forEach((loan) => {
+            if (doc.y > 650) {
+              doc.addPage();
+              doc.y = 50;
+            }
+            doc
+              .fontSize(14)
+              .text(`Loan: ${loan.loanCode}`, { underline: true });
+            doc
+              .fontSize(10)
+              .text(
+                `Status: ${loan.status} | Principal: ${loan.principalAmount.toString()} | Total Payable: ${loan.totalPayable.toString()} | Balance: ${loan.outstandingBalance.toString()}`,
+              );
             doc.moveDown(0.5);
 
             if (loan.collections.length === 0) {
-              doc.text('No collections recorded for this loan yet.', { align: 'left' });
+              doc.text('No collections recorded for this loan yet.', {
+                align: 'left',
+              });
               doc.moveDown();
             } else {
               const collHeaders = ['Date', 'Method', 'Amount Paid', 'Status'];
               let y = doc.y;
-              
+
               doc.fontSize(10).font('Helvetica-Bold');
               collHeaders.forEach((header, i) => {
-                doc.text(header, 50 + i * 110, y, { width: 110, align: 'left' });
+                doc.text(header, 50 + i * 110, y, {
+                  width: 110,
+                  align: 'left',
+                });
               });
               doc.moveDown(0.5);
 
               doc.font('Helvetica');
-              let runningBalance = Number(loan.totalPayable);
 
               loan.collections.forEach((coll) => {
-                if (doc.y > 700) { doc.addPage(); doc.y = 50; }
+                if (doc.y > 700) {
+                  doc.addPage();
+                  doc.y = 50;
+                }
                 y = doc.y;
-                doc.text(coll.collectionDate.toISOString().split('T')[0], 50, y, { width: 110, align: 'left' });
-                doc.text(coll.collectionMethod, 50 + 110, y, { width: 110, align: 'left' });
-                doc.text(coll.amount.toString(), 50 + 110 * 2, y, { width: 110, align: 'left' });
-                doc.text(coll.status, 50 + 110 * 3, y, { width: 110, align: 'left' });
+                doc.text(
+                  coll.collectionDate.toISOString().split('T')[0],
+                  50,
+                  y,
+                  { width: 110, align: 'left' },
+                );
+                doc.text(coll.collectionMethod, 50 + 110, y, {
+                  width: 110,
+                  align: 'left',
+                });
+                doc.text(coll.amount.toString(), 50 + 110 * 2, y, {
+                  width: 110,
+                  align: 'left',
+                });
+                doc.text(coll.status, 50 + 110 * 3, y, {
+                  width: 110,
+                  align: 'left',
+                });
                 doc.moveDown(0.5);
               });
               doc.moveDown();

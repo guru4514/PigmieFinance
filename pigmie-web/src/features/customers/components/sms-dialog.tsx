@@ -6,6 +6,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { apiClient } from '@/shared/lib/api-client';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { MessageSquare } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  buildSmsTemplates,
+  extractSmsErrorMessage,
+  hasUnsubstitutedSmsPlaceholders,
+  isValidSmsPhone,
+  sanitizeSmsPhone,
+  type SmsTemplateKey,
+} from '@/features/notifications/sms-helpers';
 
 interface SmsDialogProps {
   customerName: string;
@@ -14,42 +23,76 @@ interface SmsDialogProps {
 
 export const SmsDialog: React.FC<SmsDialogProps> = ({ customerName, customerPhone }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [template, setTemplate] = useState('custom');
+  const [template, setTemplate] = useState<SmsTemplateKey>('custom');
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const templates: Record<string, string> = {
-    custom: '',
-    collectionReminder: `Dear ${customerName}, your upcoming collection amount of ₹1000 is due on ${new Date().toLocaleDateString()}. Please ensure funds are available. - PigmieFinance`,
-    collectionReceipt: `Dear ${customerName}, we have received your payment of ₹1000. Receipt No: RCPT-123. Thank you for choosing PigmieFinance.`,
-    loanApproved: `Dear ${customerName}, your loan of ₹50000 has been approved. The amount will be disbursed shortly. - PigmieFinance`,
-    paymentOverdue: `Dear ${customerName}, your payment of ₹1000 is overdue by 5 days. Please pay immediately to avoid penalties. - PigmieFinance`,
+  const templates = buildSmsTemplates(customerName);
+  const hasPlaceholders = hasUnsubstitutedSmsPlaceholders(message);
+
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    if (!open) {
+      setErrorMessage(null);
+    }
   };
 
   const handleTemplateChange = (val: string) => {
-    setTemplate(val);
-    setMessage(templates[val] || '');
+    const key = (val in templates ? val : 'custom') as SmsTemplateKey;
+    setTemplate(key);
+    setMessage(templates[key]);
+    setErrorMessage(null);
   };
 
   const handleSend = async () => {
-    if (!message.trim()) return;
+    const trimmedMessage = message.trim();
+    if (!trimmedMessage) return;
+
+    if (hasUnsubstitutedSmsPlaceholders(trimmedMessage)) {
+      const msg = 'Replace the [Amount], [Receipt No], or [Days] placeholders before sending.';
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
+    }
+
+    const sanitizedPhone = sanitizeSmsPhone(customerPhone);
+    if (!isValidSmsPhone(sanitizedPhone)) {
+      const msg = 'Customer phone number is invalid for SMS delivery.';
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
+    }
+
     try {
       setIsSending(true);
-      await apiClient.notifications.sendSms({ phone: customerPhone, message });
-      alert('SMS sent successfully!');
-      setIsOpen(false);
-      setMessage('');
-      setTemplate('custom');
+      setErrorMessage(null);
+      const result = await apiClient.notifications.sendSms({
+        phone: sanitizedPhone,
+        message: trimmedMessage,
+      });
+      if (result?.success === true) {
+        toast.success('SMS sent successfully');
+        setIsOpen(false);
+        setMessage('');
+        setTemplate('custom');
+        return;
+      }
+      const deliveryFailedMessage =
+        'SMS could not be delivered. SMS delivery may be disabled in staging or the SMS provider is unavailable.';
+      setErrorMessage(deliveryFailedMessage);
+      toast.error(deliveryFailedMessage);
     } catch (error) {
-      console.error('Failed to send SMS', error);
-      alert('Failed to send SMS. Please check settings and try again.');
+      const msg = extractSmsErrorMessage(error);
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsSending(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline" className="border-border text-foreground/80 hover:bg-muted hover:text-foreground">
           <MessageSquare className="w-4 h-4 mr-2" />
@@ -76,18 +119,36 @@ export const SmsDialog: React.FC<SmsDialogProps> = ({ customerName, customerPhon
               </SelectContent>
             </Select>
           </div>
-          
+
           <div className="space-y-2">
             <label className="text-sm font-medium text-foreground/80">Message Preview</label>
             <Textarea
               className="min-h-[100px] bg-card border-border text-foreground"
               placeholder="Type your message here..."
+              maxLength={1600}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                if (errorMessage) setErrorMessage(null);
+              }}
             />
+            {hasPlaceholders && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Fill in any [bracketed] template details before sending.
+              </p>
+            )}
           </div>
-          
-          <Button 
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {errorMessage}
+            </div>
+          )}
+
+          <Button
             className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={handleSend}
             disabled={isSending || !message.trim()}

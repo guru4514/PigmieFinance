@@ -1,6 +1,8 @@
 import { Menu, Languages } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/shared/hooks/use-auth';
-import { useUIStore, useOfflineQueueStore } from '@/shared/stores/app-store';
+import { useUIStore } from '@/shared/stores/app-store';
+import { usePendingCollections } from '@/shared/hooks/use-pending-collections';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
@@ -10,7 +12,8 @@ import { useTranslation } from 'react-i18next';
 export function Header() {
   const { user } = useAuth();
   const { toggleSidebar } = useUIStore();
-  const { pendingCount } = useOfflineQueueStore();
+  const { pendingCollections } = usePendingCollections();
+  const pendingCount = pendingCollections.length;
   const { i18n } = useTranslation();
 
   return (
@@ -19,6 +22,7 @@ export function Header() {
         <Button 
           variant="ghost" 
           size="icon" 
+          aria-label="Open navigation menu"
           className="lg:hidden text-muted-foreground hover:text-foreground"
           onClick={toggleSidebar}
         >
@@ -26,9 +30,11 @@ export function Header() {
         </Button>
         <div className="hidden sm:block">
           {pendingCount > 0 && (
-            <Badge variant="warning" className="animate-pulse">
-              {pendingCount} pending sync
-            </Badge>
+            <Link to="/app/collections/today" aria-label={`${pendingCount} pending sync`}>
+              <Badge variant="warning" className="animate-pulse">
+                {pendingCount} pending sync
+              </Badge>
+            </Link>
           )}
         </div>
       </div>
@@ -36,6 +42,8 @@ export function Header() {
       <div className="flex items-center gap-4">
         <ThemeToggle />
         <button
+          type="button"
+          aria-label={i18n.language === 'en' ? 'Switch language to Hindi' : 'Switch language to English'}
           onClick={() => {
             const newLang = i18n.language === 'en' ? 'hi' : 'en';
             i18n.changeLanguage(newLang);
@@ -52,7 +60,7 @@ export function Header() {
             <p className="text-sm font-medium text-foreground">{(user as any)?.fullName}</p>
             <p className="text-xs text-muted-foreground capitalize">{user?.userType === 'staff' ? user.role.replace('_', ' ') : 'Customer'}</p>
           </div>
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-foreground font-semibold">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white font-semibold">
             {(user as any)?.fullName?.charAt(0) || 'U'}
           </div>
         </div>
