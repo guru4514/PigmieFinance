@@ -100,11 +100,12 @@ describe('Runtime identity boundaries and cleanup', () => {
     expect(end).toHaveBeenCalledTimes(1);
   });
 
-  it('registers a runtime pool error listener that logs error code without crashing', async () => {
+  it('registers a runtime pool error listener and bounded transaction defaults without crashing', async () => {
     const listeners: Record<string, (err: unknown) => void> = {};
     const on = jest.fn((event: string, cb: (err: unknown) => void) => {
       listeners[event] = cb;
     });
+    const prismaOptions: unknown[] = [];
     let instance!: PrismaService;
     try {
       await jest.isolateModulesAsync(async () => {
@@ -120,13 +121,24 @@ describe('Runtime identity boundaries and cleanup', () => {
         }));
         jest.doMock('@prisma/client', () => ({
           PrismaClient: class {
-            constructor() {}
+            constructor(options: unknown) {
+              prismaOptions.push(options);
+            }
           },
           Prisma: {},
         }));
         const mod = await import('./prisma.service');
         instance = new mod.PrismaService();
       });
+      expect(prismaOptions).toEqual([
+        {
+          adapter: {},
+          transactionOptions: {
+            maxWait: 10000,
+            timeout: 15000,
+          },
+        },
+      ]);
       const loggerSpy = jest
         .spyOn((instance as unknown as { logger: Logger }).logger, 'error')
         .mockImplementation(() => undefined);

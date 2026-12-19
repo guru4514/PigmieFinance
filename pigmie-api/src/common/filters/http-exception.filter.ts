@@ -18,6 +18,75 @@ const STATUS_TO_CODE: Record<number, string> = {
   503: 'SERVICE_UNAVAILABLE',
 };
 
+const TRANSIENT_PRISMA_CODES = new Set([
+  'P1001',
+  'P1002',
+  'P1008',
+  'P1017',
+  'P2024',
+  'P2028',
+]);
+
+const TRANSIENT_ADAPTER_KINDS = new Set([
+  'DatabaseNotReachable',
+  'ConnectionClosed',
+  'SocketTimeout',
+  'TooManyConnections',
+]);
+
+const SAFE_DIAGNOSTIC_TOKEN = /^[A-Za-z0-9_]{1,48}$/;
+
+function findAdapterKind(source: unknown): string | undefined {
+  if (!source || typeof source !== 'object') return undefined;
+  const record = source as Record<string, unknown>;
+  if (
+    typeof record.kind === 'string' &&
+    TRANSIENT_ADAPTER_KINDS.has(record.kind)
+  ) {
+    return record.kind;
+  }
+  return (
+    findAdapterKind(record.cause) ?? findAdapterKind(record.driverAdapterError)
+  );
+}
+
+function isTransientDatabaseError(exception: unknown): boolean {
+  if (exception instanceof Prisma.PrismaClientInitializationError) {
+    return true;
+  }
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    if (TRANSIENT_PRISMA_CODES.has(exception.code)) return true;
+    return findAdapterKind(exception.meta) !== undefined;
+  }
+  if (exception instanceof Error && !(exception instanceof HttpException)) {
+    return findAdapterKind(exception) !== undefined;
+  }
+  return false;
+}
+
+function safeDiagnosticCode(exception: unknown): string {
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    const adapterKind = findAdapterKind(exception.meta);
+    if (adapterKind) return `${exception.code}_${adapterKind}`;
+    if (SAFE_DIAGNOSTIC_TOKEN.test(exception.code)) return exception.code;
+  }
+  if (exception instanceof Prisma.PrismaClientInitializationError) {
+    if (
+      typeof exception.errorCode === 'string' &&
+      SAFE_DIAGNOSTIC_TOKEN.test(exception.errorCode)
+    ) {
+      return exception.errorCode;
+    }
+    return 'PrismaClientInitializationError';
+  }
+  if (exception instanceof Error) {
+    const adapterKind = findAdapterKind(exception);
+    if (adapterKind) return adapterKind;
+    if (SAFE_DIAGNOSTIC_TOKEN.test(exception.name)) return exception.name;
+  }
+  return 'UNKNOWN';
+}
+
 function hasPostgresCode(source: unknown, targetCode: string): boolean {
   if (!source || typeof source !== 'object') return false;
   const record = source as Record<string, unknown>;
@@ -93,6 +162,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       status = 400;
       code = 'VALIDATION_ERROR';
       message = 'Invalid record data or constraint violation.';
+    } else if (isTransientDatabaseError(exception)) {
+      status = 503;
+      code = 'SERVICE_UNAVAILABLE';
+      message = 'Service temporarily unavailable. Please try again.';
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === 'P2002') {
         status = 409;
@@ -122,7 +195,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     response.status(status).json({ error: { code, message } });
-    if (status >= 500) this.logger.error(`Request failed (${status})`);
+    if (status >= 500) {
+      this.logger.error(
+        `Request failed (${status}, code=${safeDiagnosticCode(exception)})`,
+      );
+    }
     if (status === 400 || status === 409)
       this.logger.warn(`Request rejected (${status})`);
   }

@@ -212,7 +212,7 @@ export class DocumentsService {
           );
         }
       },
-      { timeout: 30000 },
+      { maxWait: 10000, timeout: 30000 },
     );
   }
   async registerDocument(
@@ -319,7 +319,7 @@ export class DocumentsService {
           throw error;
         }
       },
-      { timeout: 30000 },
+      { maxWait: 10000, timeout: 30000 },
     );
   }
   async getSignedDownloadUrl(
@@ -366,7 +366,7 @@ export class DocumentsService {
           );
         }
       },
-      { timeout: 30000 },
+      { maxWait: 10000, timeout: 30000 },
     );
   }
   async findByEntity(

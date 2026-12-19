@@ -23,7 +23,13 @@ export class PrismaService
   constructor() {
     const pool = new Pool(runtimeDatabaseConfiguration(process.env));
     const adapter = new PrismaPg(pool);
-    super({ adapter });
+    super({
+      adapter,
+      transactionOptions: {
+        maxWait: 10000,
+        timeout: 15000,
+      },
+    });
     this.runtimePool = pool;
     pool.on('error', (error: unknown) => {
       const code =

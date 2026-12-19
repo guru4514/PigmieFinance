@@ -9,10 +9,14 @@ const configuration = {
   RUNTIME_DATABASE_URL: `postgresql://pigmie_runtime.${ref}:REPLACE_WITH_DB_PASSWORD@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&sslaccept=accept_invalid_certs`,
 };
 describe('Dedicated database runtime configuration', () => {
-  it('pins verified TLS and does not retain weaker URL SSL options', () => {
+  it('pins verified TLS, TCP keep-alive, and resilient pool timeouts without weaker SSL options', () => {
     const value = runtimeDatabaseConfiguration(configuration);
     expect(value.ssl.rejectUnauthorized).toBe(true);
     expect(value.ssl.ca).toContain('BEGIN CERTIFICATE');
+    expect(value.connectionTimeoutMillis).toBe(15000);
+    expect(value.idleTimeoutMillis).toBe(30000);
+    expect(value.keepAlive).toBe(true);
+    expect(value.keepAliveInitialDelayMillis).toBe(10000);
     expect(new URL(value.connectionString).searchParams.has('sslaccept')).toBe(
       false,
     );

@@ -38,7 +38,10 @@ export function runtimeDatabaseConfiguration(environment: NodeJS.ProcessEnv) {
       url.searchParams.delete(key);
     return {
       connectionString: url.toString(),
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: 30000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
       ssl: {
         rejectUnauthorized: true,
         ca: readFileSync(

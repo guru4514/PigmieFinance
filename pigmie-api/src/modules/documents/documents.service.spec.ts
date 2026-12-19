@@ -404,4 +404,27 @@ describe('Document record authorization and paths', () => {
       service.registerDocument('org', 'agent', { ...dto, filePath: path }),
     ).rejects.toThrow(ConflictException);
   });
+  it('passes explicit maxWait and timeout for provider-backed document transactions', async () => {
+    const run = jest.fn(
+      (
+        _org: string,
+        callback: (client: Prisma.TransactionClient) => Promise<unknown>,
+        options?: unknown,
+      ) => {
+        void options;
+        return callback(harness().tx as unknown as Prisma.TransactionClient);
+      },
+    );
+    const service = new DocumentsService(
+      { run } as unknown as TenantPrismaService,
+      { get: () => 'synthetic' } as unknown as ConfigService,
+    );
+    await service.getUploadUrl('org', 'agent', dto);
+    await service.registerDocument('org', 'agent', { ...dto, filePath: path });
+    await service.getSignedDownloadUrl('org', docId, 'agent');
+    expect(run).toHaveBeenCalledTimes(3);
+    for (const call of run.mock.calls) {
+      expect(call[2]).toEqual({ maxWait: 10000, timeout: 30000 });
+    }
+  });
 });

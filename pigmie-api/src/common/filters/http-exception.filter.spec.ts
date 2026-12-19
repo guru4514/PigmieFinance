@@ -191,4 +191,62 @@ describe('HTTP exception confidentiality', () => {
       ),
     ).not.toContain('DUMMY_');
   });
+  it.each([
+    ['P1001', databaseError('P1001'), 'P1001'],
+    ['P1002', databaseError('P1002'), 'P1002'],
+    ['P1008', databaseError('P1008'), 'P1008'],
+    ['P1017', databaseError('P1017'), 'P1017'],
+    ['P2024', databaseError('P2024'), 'P2024'],
+    ['P2028', databaseError('P2028'), 'P2028'],
+    [
+      'PrismaClientInitializationError',
+      new Prisma.PrismaClientInitializationError(
+        'DUMMY_INTERNAL_DIAGNOSTIC',
+        'test',
+        'P1001',
+      ),
+      'P1001',
+    ],
+    [
+      'ConnectionClosed adapter error',
+      new Prisma.PrismaClientKnownRequestError('DUMMY_INTERNAL_DIAGNOSTIC', {
+        code: 'P2010',
+        clientVersion: 'test',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'ConnectionClosed', message: 'DUMMY_PRIVATE' },
+          },
+        },
+      }),
+      'P2010_ConnectionClosed',
+    ],
+  ])(
+    'maps transient database error %s to 503 SERVICE_UNAVAILABLE and logs only safe code',
+    (_label, error, expectedCode) => {
+      const result = handle(error);
+      expect(result).toEqual({
+        status: 503,
+        body: {
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Service temporarily unavailable. Please try again.',
+          },
+        },
+      });
+      expect(JSON.stringify(result)).not.toContain('DUMMY_');
+      expect(errorLog).toHaveBeenCalledWith(
+        `Request failed (503, code=${expectedCode})`,
+      );
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('DUMMY_');
+    },
+  );
+  it('logs a safe error code token on unhandled 500s without leaking messages', () => {
+    const error = new TypeError('DUMMY_SECRET_MESSAGE');
+    const result = handle(error);
+    expect(result.status).toBe(500);
+    expect(JSON.stringify(result)).not.toContain('DUMMY_');
+    expect(errorLog).toHaveBeenCalledWith(
+      'Request failed (500, code=TypeError)',
+    );
+  });
 });
