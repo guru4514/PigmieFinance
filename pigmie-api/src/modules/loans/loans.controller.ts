@@ -185,7 +185,6 @@ export class LoansController {
   @Post(':id/restructure')
   @HttpCode(HttpStatus.OK)
   @Roles('org_admin', 'branch_manager')
-  @AuditAction('loan.restructured')
   async restructure(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,

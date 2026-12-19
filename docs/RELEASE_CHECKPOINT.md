@@ -1,4 +1,12 @@
-# Release checkpoint — updated 2026-12-08
+# Release checkpoint — updated 2026-12-20
+
+## Option A local hardening, safe dependency patches, component tests & bucket MIME tightening — 20 December 2026
+
+Continuing from **abd40a1**, refreshed dependency audits (replacing the 13 Oct baseline), removed the exact duplicate `@AuditAction('loan.restructured')` decorator in `loans.controller.ts` (retaining the atomic in-tx `tx.auditLog.create` and intentionally separate `(API)` / `(Ledger)` pairs; confirmed `UpdateStaffDto`/`UpdateCustomerDto`/`UpdateLoanProductDto` already use strict boolean `isActive` transforms), tightened staging `collection-photos` Storage bucket `allowed_mime_types` to `['image/png', 'image/jpeg', 'image/webp']` (after verifying `0` non-image objects), added `src/**/*.test.tsx` support (`import.meta.dirname`) and the first `3` React `.test.tsx` component tests (`approval-card.test.tsx`, `loan-schedule-table.test.tsx`, `customer-documents.test.tsx`) plus `loans.controller.spec.ts`, and reconciled stale Section 5 rows in `PIGMIE_FINANCE_IMPROVEMENT_PLAN.md`.
+
+Safe non-breaking `npm audit fix` (no `--force`, `package.json` unchanged):
+- **`pigmie-api`**: `41` (`1` critical, `9` high, `31` moderate) → `22` (`0` critical, `3` high — `prisma`/`@prisma/config`/`effect` only, `19` moderate — dev/CLI `@nestjs/cli`/`jest`/`glob`/`minimatch` only). Patched `cross-spawn`, `@nestjs/platform-express`, `body-parser`, `multer`, `qs`, `zod` (`4.4.3 -> 4.6.7`), `nodemailer`, `fast-uri`, `semver`, `terser`, `jest`/`ts-jest`, `typescript-eslint`, `mysql2`, `deepmerge-ts`.
+- **`pigmie-web`**: `14` (`2` critical, `3` high, `8` moderate, `1` low) → `5` (`0` critical, `1` high — `zod` `3.x -> 4.x` major upgrade gated, `4` moderate — dev/build `vite-plugin-pwa`/`workbox-build`/`glob`/`minimatch`). Patched `vite` (`8.2.1 -> 8.4.4`), `react-router`/`react-router-dom` (`7.18.2 -> 7.18.8`), `follow-redirects`, `cross-spawn`, `fast-uri`, `rolldown`, `terser`, `serialize-javascript`, `semver`, `postcss`.
 
 ## Pool/transaction timeout hardening, staging DB audit & live `aal2` verification — 19 December 2026
 
