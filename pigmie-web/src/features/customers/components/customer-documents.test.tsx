@@ -11,11 +11,10 @@ vi.mock('@/shared/hooks/use-auth', () => ({
 }));
 
 vi.mock('../../documents/hooks/use-documents', async () => {
-  const actual = await vi.importActual<
-    typeof import('../../documents/hooks/use-documents')
-  >('../../documents/hooks/use-documents');
+  const contract = await import('../../documents/lib/document-contract');
   return {
-    ...actual,
+    getDocumentDisplayName: contract.getDocumentDisplayName,
+    formatDocumentSize: contract.formatDocumentSize,
     useDocuments: (...args: unknown[]) => mockUseDocuments(...args),
     useUploadDocument: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useDownloadDocument: () => ({ mutate: vi.fn(), isPending: false }),
