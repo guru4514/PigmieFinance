@@ -10,6 +10,7 @@ import {
   Query,
   Body,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/types/request-user.type';
@@ -19,6 +20,7 @@ import { IsOptional, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SendSmsDto, BulkSmsDto } from './sms.dto';
 import { AllowAnyRole } from '../../common/decorators/allow-any-role.decorator';
+import { AuditAction } from '../../common/decorators/audit-action.decorator';
 
 import { Roles } from '../../common/decorators/roles.decorator';
 
@@ -112,6 +114,8 @@ export class NotificationsController {
 
   @Post('send-sms')
   @Roles('org_admin', 'branch_manager')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @AuditAction('notification.sms_send')
   async sendSms(
     @Body() data: SendSmsDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -130,6 +134,8 @@ export class NotificationsController {
 
   @Post('send-bulk-reminders')
   @Roles('org_admin', 'branch_manager')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @AuditAction('notification.sms_bulk_send')
   async sendBulkReminders(
     @Body() data: BulkSmsDto,
     @CurrentUser() user: AuthenticatedUser,

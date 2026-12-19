@@ -74,7 +74,7 @@ export const CustomerDetailPage = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch {
       console.error('Failed to download passbook.');
       toast.error('Failed to download passbook. Please try again.');

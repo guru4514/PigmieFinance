@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '@/shared/components/ui/dropdown-menu';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Input } from '@/shared/components/ui/input';
 import { useTranslation } from 'react-i18next';
@@ -60,6 +60,7 @@ function StaffRowActions({ member }: { member: StaffMember }) {
   const [selectedRole, setSelectedRole] = useState<StaffRole>(member.role);
 
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'deactivate' | 'remove' | null>(null);
   const [profileForm, setProfileForm] = useState({ fullName: member.fullName, email: member.email || '' });
 
   const roleNeedsBranch = !canSaveStaffBranchRole(selectedRole, selectedBranch);
@@ -80,14 +81,21 @@ function StaffRowActions({ member }: { member: StaffMember }) {
   };
 
   const handleDeactivate = () => {
-    if (confirm(`Are you sure you want to deactivate ${member.fullName}?`)) {
-      updateStaff.mutate({ id: member.id, data: { isActive: false } });
-    }
+    setConfirmAction('deactivate');
   };
 
   const handleDelete = () => {
-    if (confirm(`Remove access for ${member.fullName}? The staff record and its history will be retained.`)) {
-      deleteStaff.mutate(member.id);
+    setConfirmAction('remove');
+  };
+
+  const handleConfirmAction = () => {
+    if (confirmAction === 'deactivate') {
+      updateStaff.mutate(
+        { id: member.id, data: { isActive: false } },
+        { onSettled: () => setConfirmAction(null) },
+      );
+    } else if (confirmAction === 'remove') {
+      deleteStaff.mutate(member.id, { onSettled: () => setConfirmAction(null) });
     }
   };
 
@@ -323,6 +331,50 @@ function StaffRowActions({ member }: { member: StaffMember }) {
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {updateStaff.isPending ? <LoadingSpinner className="h-4 w-4" /> : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open && !updateStaff.isPending && !deleteStaff.isPending) {
+            setConfirmAction(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[425px] bg-card border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle>
+              {confirmAction === 'deactivate' ? 'Deactivate Staff Member' : 'Remove Staff Access'}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmAction === 'deactivate'
+                ? `Are you sure you want to deactivate ${member.fullName}?`
+                : `Remove access for ${member.fullName}? The staff record and its history will be retained.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmAction(null)}
+              disabled={updateStaff.isPending || deleteStaff.isPending}
+            >
+              {t('nav.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmAction}
+              disabled={updateStaff.isPending || deleteStaff.isPending}
+            >
+              {updateStaff.isPending || deleteStaff.isPending ? (
+                <LoadingSpinner className="h-4 w-4" />
+              ) : confirmAction === 'deactivate' ? (
+                'Deactivate'
+              ) : (
+                'Remove Access'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

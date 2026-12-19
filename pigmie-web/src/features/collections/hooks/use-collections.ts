@@ -62,15 +62,3 @@ export function useRecordCollection(loanId?: string) {
   }, [mutation.isPending]);
   return mutation;
 }
-
-export function useSyncCollections() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (data: any) =>
-      apiClient.post("/collections/sync", data).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
-  });
-}

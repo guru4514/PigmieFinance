@@ -8,7 +8,7 @@ import type { ApprovalRequest } from '../lib/approval-contract';
 import { useAuth } from '@/shared/hooks/use-auth';
 import { toast } from 'sonner';
 import { AlertCircle, Loader2 } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/shared/components/ui/dialog';
 import { Button } from '@/shared/components/ui/button';
 import { Textarea } from '@/shared/components/ui/textarea';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 export function ApprovalsPage() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('pending');
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState('');
 
@@ -40,6 +41,7 @@ export function ApprovalsPage() {
     },
     onSuccess: () => {
       toast.success('Action approved successfully');
+      setApprovingId(null);
       queryClient.invalidateQueries({ queryKey: ['approvals'] });
       queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -70,8 +72,23 @@ export function ApprovalsPage() {
 
   const handleTabChange = (nextTab: string) => {
     setActiveTab(nextTab);
+    setApprovingId(null);
     setRejectingId(null);
     setReviewNote('');
+  };
+
+  const handleOpenApprove = (id: string) => {
+    setApprovingId(id);
+  };
+
+  const handleCloseApprove = () => {
+    if (approveMutation.isPending) return;
+    setApprovingId(null);
+  };
+
+  const handleConfirmApprove = () => {
+    if (!approvingId) return;
+    approveMutation.mutate(approvingId);
   };
 
   const handleOpenReject = (id: string) => {
@@ -83,12 +100,6 @@ export function ApprovalsPage() {
     if (rejectMutation.isPending) return;
     setRejectingId(null);
     setReviewNote('');
-  };
-
-  const handleApprove = (id: string) => {
-    if (window.confirm('Are you sure you want to approve this action? It will execute immediately.')) {
-      approveMutation.mutate(id);
-    }
   };
 
   const handleReject = () => {
@@ -143,7 +154,7 @@ export function ApprovalsPage() {
                   currentUserId={currentUserId}
                   canReview={canReview}
                   isSubmitting={approveMutation.isPending || rejectMutation.isPending}
-                  onApprove={handleApprove}
+                  onApprove={handleOpenApprove}
                   onReject={handleOpenReject}
                 />
               ))}
@@ -151,6 +162,25 @@ export function ApprovalsPage() {
           )}
         </div>
       </Tabs>
+
+      <Dialog open={!!approvingId} onOpenChange={(open) => { if (!open) handleCloseApprove(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve Request</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to approve this action? It will execute immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={handleCloseApprove} disabled={approveMutation.isPending}>
+              {t('nav.cancel')}
+            </Button>
+            <Button onClick={handleConfirmApprove} disabled={approveMutation.isPending}>
+              {approveMutation.isPending ? 'Approving...' : 'Confirm Approval'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!rejectingId} onOpenChange={(open) => { if (!open) handleCloseReject(); }}>
         <DialogContent>

@@ -11,6 +11,7 @@ jest.mock('../../common/guards/supabase-auth.guard', () => ({
   SupabaseAuthGuard: class {},
 }));
 
+import { AUDIT_ACTION_KEY } from '../../common/decorators/audit-action.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { RequestUser } from '../../common/types/request-user.type';
 import { NotificationsController } from './notifications.controller';
@@ -130,6 +131,30 @@ describe('NotificationsController access control and validation', () => {
       validId,
       'customer',
       'customer-1',
+    );
+  });
+
+  it('attaches AuditAction and tighter Throttle metadata to SMS routes', () => {
+    const smsHandler = Object.getOwnPropertyDescriptor(
+      NotificationsController.prototype,
+      'sendSms',
+    )!.value as object;
+    const bulkHandler = Object.getOwnPropertyDescriptor(
+      NotificationsController.prototype,
+      'sendBulkReminders',
+    )!.value as object;
+
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, smsHandler)).toBe(
+      'notification.sms_send',
+    );
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, bulkHandler)).toBe(
+      'notification.sms_bulk_send',
+    );
+    expect(Reflect.getMetadata('THROTTLER:LIMITdefault', smsHandler)).toBe(10);
+    expect(Reflect.getMetadata('THROTTLER:TTLdefault', smsHandler)).toBe(60000);
+    expect(Reflect.getMetadata('THROTTLER:LIMITdefault', bulkHandler)).toBe(3);
+    expect(Reflect.getMetadata('THROTTLER:TTLdefault', bulkHandler)).toBe(
+      60000,
     );
   });
 });

@@ -16,6 +16,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -96,6 +97,11 @@ export function LoginPage() {
                 {error}
               </div>
             )}
+            {notice && (
+              <div role="status" className="p-3 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-300 text-sm">
+                {notice}
+              </div>
+            )}
             <div className="space-y-2">
               <label htmlFor="login-email" className="text-sm font-medium text-foreground/90">{t('auth.email')}</label>
               <Input
@@ -124,8 +130,9 @@ export function LoginPage() {
                       });
                       if (resetError) throw resetError;
                       setError('');
-                      alert('Password recovery requested. If this address has an eligible account, check its inbox and spam for a new recovery email. Delivery is not confirmed. Use the exact email address saved for your staff account.');
+                      setNotice('Password recovery requested. If this address has an eligible account, check its inbox and spam for a new recovery email. Delivery is not confirmed. Use the exact email address saved for your staff account.');
                     } catch (err: unknown) {
+                      setNotice('');
                       setError(err instanceof Error ? err.message : 'Failed to send reset email');
                     }
                   }}

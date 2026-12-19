@@ -108,8 +108,8 @@ export const useExportReport = () => {
       a.download = filename;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     },
   });
 };

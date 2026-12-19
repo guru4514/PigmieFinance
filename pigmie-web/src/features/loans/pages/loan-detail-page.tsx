@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/components/ui/dialog';
+import { Textarea } from '@/shared/components/ui/textarea';
 import { ArrowLeft, CheckCircle, AlertTriangle, FileText, Download, User, Play, RefreshCw, MessageCircle, Receipt, Upload, Trash2, Undo, Loader2 } from 'lucide-react';
 import { RoleGate } from '@/shared/components/auth/role-gate';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
@@ -70,6 +71,29 @@ export const LoanDetailPage: React.FC = () => {
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [reversalCollectionId, setReversalCollectionId] = useState<string | null>(null);
   const [docPendingDelete, setDocPendingDelete] = useState<DocumentRecord | null>(null);
+  const [loanActionDialog, setLoanActionDialog] = useState<'reject' | 'default' | 'write_off' | null>(null);
+  const [loanActionReason, setLoanActionReason] = useState('');
+
+  const closeLoanActionDialog = () => {
+    if (rejectLoan.isPending || markDefaultLoan.isPending || writeOffLoan.isPending) return;
+    setLoanActionDialog(null);
+    setLoanActionReason('');
+  };
+
+  const handleConfirmLoanAction = () => {
+    if (!loan || !loanActionDialog) return;
+    if (loanActionDialog === 'default') {
+      markDefaultLoan.mutate(loan.id, { onSettled: () => closeLoanActionDialog() });
+      return;
+    }
+    const reason = loanActionReason.trim();
+    if (!reason) return;
+    if (loanActionDialog === 'reject') {
+      rejectLoan.mutate({ id: loan.id, reason }, { onSuccess: () => closeLoanActionDialog() });
+    } else if (loanActionDialog === 'write_off') {
+      writeOffLoan.mutate({ id: loan.id, reason }, { onSuccess: () => closeLoanActionDialog() });
+    }
+  };
 
   const handleDownloadStatement = async () => {
     if (!loan) return;
@@ -82,8 +106,8 @@ export const LoanDetailPage: React.FC = () => {
       a.download = `loan-statement-${loan.id}.pdf`;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       toast.success('Statement downloaded successfully');
     } catch {
       console.error('Failed to download statement.');
@@ -216,8 +240,8 @@ export const LoanDetailPage: React.FC = () => {
                 </Button>
                 <Button 
                   onClick={() => {
-                    const reason = prompt('Enter rejection reason:')?.trim();
-                    if (reason) rejectLoan.mutate({ id: loan.id, reason });
+                    setLoanActionReason('');
+                    setLoanActionDialog('reject');
                   }}
                   disabled={rejectLoan.isPending}
                   className="bg-red-500/15 text-red-800 dark:text-red-300 hover:bg-red-500/25 border border-red-500/40 gap-2"
@@ -258,9 +282,8 @@ export const LoanDetailPage: React.FC = () => {
                 />
                 <Button 
                   onClick={() => {
-                    if (window.confirm('Are you sure you want to mark this loan as defaulted?')) {
-                      markDefaultLoan.mutate(loan.id);
-                    }
+                    setLoanActionReason('');
+                    setLoanActionDialog('default');
                   }}
                   disabled={markDefaultLoan.isPending}
                   className="bg-yellow-500/20 text-amber-800 dark:text-yellow-300 hover:bg-yellow-500/30 border border-amber-500/40 gap-2"
@@ -271,8 +294,8 @@ export const LoanDetailPage: React.FC = () => {
                 <RoleGate allowedRoles={['org_admin']}>
                   <Button 
                     onClick={() => {
-                      const reason = prompt('Enter write-off reason:')?.trim();
-                      if (reason) writeOffLoan.mutate({ id: loan.id, reason });
+                      setLoanActionReason('');
+                      setLoanActionDialog('write_off');
                     }}
                     disabled={writeOffLoan.isPending}
                     className="bg-red-500/15 text-red-800 dark:text-red-300 hover:bg-red-500/25 border border-red-500/40 gap-2"
@@ -709,6 +732,80 @@ export const LoanDetailPage: React.FC = () => {
               ) : (
                 'Delete'
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={loanActionDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) closeLoanActionDialog();
+        }}
+      >
+        <DialogContent className="sm:max-w-[425px] bg-card border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle>
+              {loanActionDialog === 'reject'
+                ? 'Reject Loan Application'
+                : loanActionDialog === 'write_off'
+                  ? 'Write Off Loan'
+                  : 'Mark Loan as Defaulted'}
+            </DialogTitle>
+            <DialogDescription>
+              {loanActionDialog === 'reject'
+                ? 'Provide a clear reason for rejecting this loan application.'
+                : loanActionDialog === 'write_off'
+                  ? 'Provide a clear reason for writing off this loan. This action is irreversible.'
+                  : 'Are you sure you want to mark this loan as defaulted?'}
+            </DialogDescription>
+          </DialogHeader>
+          {(loanActionDialog === 'reject' || loanActionDialog === 'write_off') && (
+            <div className="space-y-2 py-2">
+              <label htmlFor="loan-action-reason" className="text-sm font-medium text-foreground">
+                Reason
+              </label>
+              <Textarea
+                id="loan-action-reason"
+                value={loanActionReason}
+                onChange={(e) => setLoanActionReason(e.target.value)}
+                placeholder={
+                  loanActionDialog === 'reject'
+                    ? 'Enter rejection reason...'
+                    : 'Enter write-off reason...'
+                }
+              />
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeLoanActionDialog}
+              disabled={rejectLoan.isPending || markDefaultLoan.isPending || writeOffLoan.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={loanActionDialog === 'default' ? 'default' : 'destructive'}
+              onClick={handleConfirmLoanAction}
+              disabled={
+                rejectLoan.isPending ||
+                markDefaultLoan.isPending ||
+                writeOffLoan.isPending ||
+                ((loanActionDialog === 'reject' || loanActionDialog === 'write_off') &&
+                  !loanActionReason.trim())
+              }
+            >
+              {rejectLoan.isPending || markDefaultLoan.isPending || writeOffLoan.isPending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : null}
+              {loanActionDialog === 'reject'
+                ? 'Confirm Rejection'
+                : loanActionDialog === 'write_off'
+                  ? 'Confirm Write Off'
+                  : 'Confirm Default'}
             </Button>
           </DialogFooter>
         </DialogContent>
